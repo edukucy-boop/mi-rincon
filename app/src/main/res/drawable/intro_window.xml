@@ -1,0 +1,4 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Arranque: primer fotograma exacto de la intro 3D (1280x720, 16:9) a pantalla completa. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/intro_first_frame" android:gravity="fill" android:filter="true" />
+
