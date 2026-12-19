@@ -283,15 +283,16 @@ class CatalogRepositoryImpl @Inject constructor(
                         val items = (1..pageCount)
                             .map { page ->
                                 // La primera página es obligatoria; si falla una de las siguientes, la fila se queda con lo que haya.
-                                async { runCatching { spec.load(page) }.getOrDefault(emptyList()) }
+                                async { runCatching { spec.load(page) }.onFailure { e -> Log.w("CatalogRepo", "row " + spec.id + " page " + page + " FAIL: " + e) }.getOrDefault(emptyList()) }
                             }
                             .awaitAll()
                             .flatten()
                             .distinctBy { it.type to it.id }
                             .filter { it.posterUrl != null }
                         val limited = if (spec.style == RowStyle.TOP10) items.take(10) else items
+                        Log.i("CatalogRepo", "row " + spec.id + " ok=" + limited.size)
                         CatalogRow(spec.id, spec.title, limited, spec.style)
-                    }.getOrNull()
+                    }.onFailure { e -> Log.w("CatalogRepo", "row " + spec.id + " FAIL", e) }.getOrNull()
                 }
             }
             .awaitAll()
@@ -361,7 +362,6 @@ class CatalogRepositoryImpl @Inject constructor(
         tmdb.discoverMovieQuery(
             key,
             mapOf(
-                "language" to "es-ES",
                 "watch_region" to "ES",
                 "with_watch_monetization_types" to "flatrate|rent|buy",
                 "include_adult" to "false",
@@ -417,6 +417,9 @@ class CatalogRepositoryImpl @Inject constructor(
         filterTvAvailableInEs(raw.map { it.toCatalogItem() })
     }
 
+    /** Solo producciones propias en las filas de películas de Netflix (Netflix, Netflix International Pictures, Netflix Animation) y HBO (HBO, HBO Films). */
+    private val ORIGINALS_COMPANIES = mapOf("8" to "178464|145174|171251", "1899|384" to "3268|7429")
+
     private suspend fun platformMovies(providers: String, page: Int): List<CatalogItem> =
         tmdb.discoverMovieQuery(
             key,
@@ -427,7 +430,7 @@ class CatalogRepositoryImpl @Inject constructor(
                 "include_adult" to "false",
                 "sort_by" to "popularity.desc",
                 "page" to page.toString(),
-            ),
+            ) + (ORIGINALS_COMPANIES[providers]?.let { mapOf("with_companies" to it) } ?: emptyMap()),
         ).results.map { it.toCatalogItem() }
 
     private suspend fun platformTv(providers: String, page: Int): List<CatalogItem> =

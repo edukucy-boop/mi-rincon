@@ -147,7 +147,7 @@ class HomeDiskCache @Inject constructor(@ApplicationContext context: Context) {
 
     private companion object {
         const val TAG = "HomeDiskCache"
-        const val VERSION = 3 // 3: catálogo filtrado a disponibilidad en España (TMDB ES)
+        const val VERSION = 6 // 3: catálogo filtrado a disponibilidad en España (TMDB ES)
 
         /** Marca de las portadas que ya guardan `trailerKey`. */
         const val FEATURED_TRAILERS = "featuredTrailers"
