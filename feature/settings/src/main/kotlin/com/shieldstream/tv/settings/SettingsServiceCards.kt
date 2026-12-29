@@ -159,8 +159,8 @@ private fun StatusPill(status: ServiceStatus) {
 }
 
 @Composable
-internal fun PhoneConfigCard(onClick: () -> Unit) {
-    FocusCard(onClick = onClick) { focused ->
+internal fun PhoneConfigCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FocusCard(onClick = onClick, modifier = modifier) { focused ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -283,7 +283,12 @@ internal fun KeyEditorDialog(
     var fieldFocused by remember { mutableStateOf(false) }
     LaunchedEffect(editor.service) {
         withFrameNanos { }
-        runCatching { fieldRequester.requestFocus() }
+        if (editor.service == ApiService.ALLDEBRID) {
+            keyboard?.hide()
+            runCatching { saveRequester.requestFocus() }
+        } else {
+            runCatching { fieldRequester.requestFocus() }
+        }
     }
     LaunchedEffect(editor.busy, editor.error) {
         if (!editor.busy && editor.error != null) {

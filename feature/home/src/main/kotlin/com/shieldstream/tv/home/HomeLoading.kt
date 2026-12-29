@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -104,19 +105,52 @@ internal fun HomeSkeleton() {
 }
 
 @Composable
-internal fun HomeError(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier.fillMaxSize()) {
-    val retryRequester = remember { FocusRequester() }
+internal fun HomeError(
+    message: String,
+    onRetry: () -> Unit,
+    onOpenSetup: () -> Unit = {},
+    onOpenTdt: () -> Unit = {},
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
+    val primaryRequester = remember { FocusRequester() }
+    val isMissingTmdb = message.contains("TMDB", ignoreCase = true)
     LaunchedEffect(Unit) {
         withFrameNanos { }
-        runCatching { retryRequester.requestFocus() }
+        runCatching { primaryRequester.requestFocus() }
     }
     Column(
-        modifier.background(AppColors.Background),
+        modifier.background(AppColors.Background).padding(horizontal = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(message, color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(16.dp))
-        TvButton(text = localizedStringResource(StringsR.string.home_retry), onClick = onRetry, modifier = Modifier.focusRequester(retryRequester))
+        Text(message, color = Color.White, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        if (isMissingTmdb) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                localizedStringResource(StringsR.string.home_tmdb_missing_hint),
+                color = Color.White.copy(alpha = 0.72f),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(22.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                TvButton(
+                    text = localizedStringResource(StringsR.string.home_setup_now),
+                    onClick = onOpenSetup,
+                    modifier = Modifier.focusRequester(primaryRequester),
+                )
+                TvButton(
+                    text = localizedStringResource(StringsR.string.home_watch_tdt),
+                    onClick = onOpenTdt,
+                )
+            }
+        } else {
+            Spacer(Modifier.height(16.dp))
+            TvButton(
+                text = localizedStringResource(StringsR.string.home_retry),
+                onClick = onRetry,
+                modifier = Modifier.focusRequester(primaryRequester),
+            )
+        }
     }
 }

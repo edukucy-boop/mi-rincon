@@ -1,4 +1,4 @@
-﻿package com.shieldstream.tv
+package com.shieldstream.tv
 
 import androidx.compose.runtime.Composable
 import com.shieldstream.tv.intro.ResumeIntro
@@ -241,6 +241,7 @@ fun AppNavHost(
                     }
                 },
                 onOpenSettings = { navController.navigate("settings") },
+                onOpenSetup = { navController.navigate("phone_setup_again") },
                 onOpenTdtChannel = { ch ->
                     if (entry.isVisible()) {
                         tdtHolder.select(ch)

@@ -25,7 +25,7 @@ object AppModule {
             name = BuildConfig.VERSION_NAME,
             isDebug = BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".debug"),
             // Sin repositorio: esta copia no se actualiza sola (nunca debe bajarse la app original).
-            updateRepo = "",
+            updateRepo = "edukucy-boop/mi-rincon",
         )
 
     @Provides

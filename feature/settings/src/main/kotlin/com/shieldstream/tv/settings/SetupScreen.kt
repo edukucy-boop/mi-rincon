@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -142,6 +143,9 @@ fun SetupScreen(
                     onSubmit = { viewModel.submitKey(ApiService.TMDB, it) },
                     onNext = viewModel::next,
                     onTyping = viewModel::clearError,
+                    onOpenPhone = onOpenPhone,
+                    onSkipToTdt = onExit,
+                    onBack = { viewModel.back() },
                 )
                 SetupStep.DEBRID -> KeyStep(
                     state = s,
@@ -154,6 +158,8 @@ fun SetupScreen(
                     onSubmit = { viewModel.submitKey(s.debrid.apiService, it) },
                     onNext = viewModel::next,
                     onTyping = viewModel::clearError,
+                    onOpenPhone = onOpenPhone,
+                    onBack = { viewModel.back() },
                     onAllDebridConnected = viewModel::completeAllDebridConnect,
                     selector = { modifier -> DebridSelectorCard(active = s.debrid, onChange = viewModel::setDebrid, modifier = modifier) },
                 )
@@ -248,8 +254,11 @@ private fun ColumnScope.WelcomeStep(onStart: () -> Unit, onLater: () -> Unit, on
     val startRequester = remember { FocusRequester() }
     val phoneRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
+        val target = if (onOpenPhone != null) phoneRequester else startRequester
         withFrameNanos { }
-        runCatching { (if (onOpenPhone != null) phoneRequester else startRequester).requestFocus() }
+        runCatching { target.requestFocus() }
+        delay(180)
+        runCatching { target.requestFocus() }
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -482,6 +491,9 @@ private fun ColumnScope.KeyStep(
     onSubmit: (String) -> Unit,
     onNext: () -> Unit,
     onTyping: () -> Unit,
+    onOpenPhone: (() -> Unit)? = null,
+    onSkipToTdt: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     onAllDebridConnected: () -> Unit = {},
     selector: (@Composable (Modifier) -> Unit)? = null,
 ) {
@@ -569,6 +581,20 @@ private fun ColumnScope.KeyStep(
                             focusRequest++
                         })
                         !required -> TvButton(text = localizedStringResource(SR.setup_skip), onClick = onNext, modifier = Modifier.focusRequester(skipRequester))
+                    }
+                    if (onOpenPhone != null) {
+                        TvButton(text = localizedStringResource(SR.setup_use_phone), onClick = onOpenPhone, enabled = !state.checking)
+                    }
+                }
+                if (onSkipToTdt != null || onBack != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (onSkipToTdt != null) {
+                            TvButton(text = localizedStringResource(SR.setup_skip_to_tdt), onClick = onSkipToTdt, enabled = !state.checking)
+                        }
+                        if (onBack != null) {
+                            TvButton(text = localizedStringResource(SR.setup_back), onClick = onBack, enabled = !state.checking)
+                        }
                     }
                 }
             } else {

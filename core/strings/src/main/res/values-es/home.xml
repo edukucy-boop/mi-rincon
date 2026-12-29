@@ -31,7 +31,7 @@
     <string name="home_view_details">Ver detalles</string>
     <string name="home_remove">Quitar</string>
     <string name="home_cancel">Cancelar</string>
-    <string name="home_exit_title">¿Salir de MiRincon?</string>
+    <string name="home_exit_title">¿Salir de Mi Rincón?</string>
     <string name="home_exit_confirm">Salir</string>
     <string name="home_hold_ok_for_options">   Mantén OK para opciones</string>
     <string name="home_retry">Reintentar</string>
@@ -63,4 +63,7 @@
     <string name="home_locked">Bloqueado</string>
     <string name="home_dismiss_new_episodes">Descartar episodios nuevos</string>
     <string name="home_remove_from_episodes">Quitar de Episodios</string>
+    <string name="home_setup_now">Configurar ahora</string>
+    <string name="home_watch_tdt">Ver TDT</string>
+    <string name="home_tmdb_missing_hint">Para ver el catálogo de películas y series necesitas añadir tu clave gratuita de TMDB. Mientras tanto puedes ver la TDT en directo.</string>
 </resources>

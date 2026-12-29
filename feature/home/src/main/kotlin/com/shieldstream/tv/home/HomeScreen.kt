@@ -56,6 +56,8 @@ fun HomeScreen(
     onUpNextClick: (CatalogItem, Episode) -> Unit,
     onPlaySomething: (CatalogItem, EpisodeTarget?) -> Unit,
     onOpenCategory: (Category) -> Unit,
+    onOpenSetup: () -> Unit = {},
+    onOpenTdt: () -> Unit = {},
     onContentReady: () -> Unit = {},
     topBar: @Composable (Modifier) -> Unit,
     topBarRequester: FocusRequester,
@@ -85,6 +87,8 @@ fun HomeScreen(
             HomeError(
                 s.message,
                 onRetry = { viewModel.load(filter, force = true) },
+                onOpenSetup = onOpenSetup,
+                onOpenTdt = onOpenTdt,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }

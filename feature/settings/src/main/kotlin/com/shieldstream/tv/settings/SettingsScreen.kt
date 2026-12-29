@@ -1,4 +1,4 @@
-﻿package com.shieldstream.tv.settings
+package com.shieldstream.tv.settings
 
 import com.shieldstream.tv.strings.R as StringsR
 import com.shieldstream.tv.strings.localizedStringResource
@@ -12,7 +12,15 @@ import com.shieldstream.tv.model.HdrType
 import com.shieldstream.tv.model.Quality
 import com.shieldstream.tv.model.SourceExclusions
 import com.shieldstream.tv.model.SubtitleAppearance
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +75,16 @@ fun SettingsScreen(
     val pendingRequestCount by viewModel.pendingRequestCount.collectAsStateWithLifecycle()
     val subtitleAppearance by viewModel.subtitleAppearance.collectAsStateWithLifecycle()
     val matchContentFrameRate by viewModel.matchContentFrameRate.collectAsStateWithLifecycle()
+    var savedPulse by remember { mutableIntStateOf(0) }
+    var showSavedBanner by remember { mutableStateOf(false) }
+    val notifySaved: () -> Unit = { savedPulse++ }
+    LaunchedEffect(savedPulse) {
+        if (savedPulse > 0) {
+            showSavedBanner = true
+            delay(2200)
+            showSavedBanner = false
+        }
+    }
     Box(
         Modifier
             .fillMaxSize()
@@ -81,13 +99,13 @@ fun SettingsScreen(
                     onEditKey = { service ->
                         if (service == ApiService.AIOSTREAMS) onOpenAddons() else viewModel.openEditor(service)
                     },
-                    onBuffer = viewModel::changeBuffer,
-                    onSeekMode = viewModel::setSeekThumbnails,
+                    onBuffer = { viewModel.changeBuffer(it); notifySaved() },
+                    onSeekMode = { viewModel.setSeekThumbnails(it); notifySaved() },
                     onDebrid = viewModel::setDebrid,
-                    onDeviceOptimization = viewModel::setDeviceOptimization,
-                    onExperimentalSync = viewModel::setExperimentalSubtitleSync,
+                    onDeviceOptimization = { viewModel.setDeviceOptimization(it); notifySaved() },
+                    onExperimentalSync = { viewModel.setExperimentalSubtitleSync(it); notifySaved() },
                     matchContentFrameRate = matchContentFrameRate,
-                    onMatchContentFrameRate = viewModel::setMatchContentFrameRate,
+                    onMatchContentFrameRate = { viewModel.setMatchContentFrameRate(it); notifySaved() },
                     subtitleAppearance = subtitleAppearance,
                     onSubtitleAppearance = viewModel::setSubtitleAppearance,
                     onOpenSetup = onOpenSetup,
@@ -97,13 +115,14 @@ fun SettingsScreen(
                     pendingRequestCount = pendingRequestCount,
                     onLanguage = { language -> viewModel.setLanguage(language) { restartApp(context) } },
                     providers = providers,
-                    onToggleProvider = viewModel::toggleProvider,
+                    onToggleProvider = { viewModel.toggleProvider(it); notifySaved() },
                     sourceExclusions = sourceExclusions,
                     brokenSourceCount = brokenSourceCount,
                     onRestoreBrokenSources = viewModel::restoreBrokenSources,
-                    onToggleQuality = viewModel::toggleExcludedQuality,
-                    onToggleHdrType = viewModel::toggleExcludedHdrType,
-                    onToggleAudioCodec = viewModel::toggleExcludedAudioCodec,
+                    onToggleQuality = { viewModel.toggleExcludedQuality(it); notifySaved() },
+                    onToggleHdrType = { viewModel.toggleExcludedHdrType(it); notifySaved() },
+                    onToggleAudioCodec = { viewModel.toggleExcludedAudioCodec(it); notifySaved() },
+                    onSaved = notifySaved,
                 )
                 s.editor?.let { editor ->
                     KeyEditorDialog(
@@ -146,9 +165,12 @@ private fun SettingsList(
     onToggleQuality: (Quality) -> Unit,
     onToggleHdrType: (HdrType) -> Unit,
     onToggleAudioCodec: (AudioCodec) -> Unit,
+    onSaved: () -> Unit = {},
 ) {
     val requesters = remember { ApiService.entries.associateWith { FocusRequester() } }
     val debridRequester = remember { FocusRequester() }
+    val quickSetupRequester = remember { FocusRequester() }
+    val needsQuickSetup = !state.services.any { it.service == ApiService.TMDB && !it.maskedKey.isNullOrBlank() } || state.services.first { it.service == state.debrid.apiService }.maskedKey.isNullOrBlank()
     var lastEdited by rememberSaveable { mutableStateOf<ApiService?>(null) }
     var qualityExclusionsExpanded by rememberSaveable { mutableStateOf(false) }
     var videoExclusionsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -156,7 +178,7 @@ private fun SettingsList(
     LaunchedEffect(state.editor == null) {
         if (state.editor == null) {
             withFrameNanos { }
-            runCatching { (lastEdited?.let { requesters.getValue(it) } ?: debridRequester).requestFocus() }
+            runCatching { (lastEdited?.let { requesters.getValue(it) } ?: if (needsQuickSetup) quickSetupRequester else debridRequester).requestFocus() }
         }
     }
     val debridUi = state.services.first { it.service == state.debrid.apiService }
@@ -178,6 +200,13 @@ private fun SettingsList(
                         color = SettingsMuted,
                     )
                 }
+            }
+            if (needsQuickSetup) {
+                item { SectionTitle(localizedStringResource(StringsR.string.settings_quick_setup_section)) }
+                item {
+                    PhoneConfigCard(onClick = onOpenPhoneConfig, modifier = Modifier.focusRequester(quickSetupRequester))
+                }
+                item { SetupGuideCard(onClick = onOpenSetup) }
             }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_debrid_service)) }
             item {
@@ -230,6 +259,8 @@ private fun SettingsList(
                     modifier = Modifier.padding(start = 4.dp, top = 2.dp),
                 )
             }
+            item { SectionTitle(localizedStringResource(StringsR.string.settings_sources_language_section)) }
+            item { SourceLanguagePriorityCard(onSaved = onSaved) }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_source_finders)) }
             item { AddonsOnlySourcesCard() }
             items(providerSections.distinctBy { it.second }) { (provider, section) ->
@@ -330,7 +361,6 @@ private fun SettingsList(
             item { SectionTitle("Idioma · Language") }
             item { LanguageCard(current = state.language, onApply = onLanguage) }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_playback)) }
-            item { PlaybackPriorityCard() }
             item { PreferredQualityCard() }
             item { SwitchPickedSourceCard() }
             item { MatchContentFrameRateCard(enabled = matchContentFrameRate, onChange = onMatchContentFrameRate) }
@@ -377,6 +407,7 @@ private fun SettingsList(
             }
             item { PhoneConfigCard(onClick = onOpenPhoneConfig) }
             item { SetupGuideCard(onClick = onOpenSetup) }
+            item { UpdateCard() }
         }
     }
 }

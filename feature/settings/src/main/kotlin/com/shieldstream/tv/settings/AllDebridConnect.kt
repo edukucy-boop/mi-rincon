@@ -187,7 +187,7 @@ fun AllDebridQrPanel(
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
-                    localizedStringResource(StringsR.string.settings_waiting_the_code_expires_in) +
+                    localizedStringResource(StringsR.string.settings_waiting_the_code_expires_in).trimEnd() + " " +
                         "%d:%02d".format(s.secondsLeft / 60, s.secondsLeft % 60),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.62f),

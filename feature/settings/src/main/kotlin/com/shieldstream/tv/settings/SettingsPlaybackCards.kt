@@ -606,3 +606,93 @@ internal fun PreferredQualityCard(viewModel: SettingsViewModel = hiltViewModel()
         onShift = { d -> viewModel.setPreferredQuality(all[((all.indexOf(quality) + d) % all.size + all.size) % all.size]) },
     )
 }
+
+/** Tarjeta destacada y visual para elegir el idioma preferido al buscar fuentes / reproducir, con confirmación de guardado. */
+@Composable
+internal fun SourceLanguagePriorityCard(
+    onSaved: () -> Unit = {},
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val priority by viewModel.playbackPriority.collectAsStateWithLifecycle()
+    val all = com.shieldstream.tv.model.PlaybackPriority.entries
+    fun select(next: com.shieldstream.tv.model.PlaybackPriority) {
+        if (next != priority) {
+            viewModel.setPlaybackPriority(next)
+            onSaved()
+        }
+    }
+    fun shift(delta: Int) = select(all[((all.indexOf(priority) + delta) % all.size + all.size) % all.size])
+
+    FocusCard(
+        onClick = { shift(1) },
+        modifier = Modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionLeft -> { shift(-1); true }
+                Key.DirectionRight -> { shift(1); true }
+                else -> false
+            }
+        },
+    ) { _ ->
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        localizedStringResource(StringsR.string.settings_sources_language_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
+                    Text(
+                        localizedStringResource(StringsR.string.settings_sources_language_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SettingsMuted,
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
+                Box(
+                    Modifier
+                        .background(SettingsGreen.copy(alpha = 0.16f), RoundedCornerShape(50))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        localizedStringResource(StringsR.string.settings_saved_feedback),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = SettingsGreen,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(50))
+                    .padding(5.dp),
+            ) {
+                all.forEach { option ->
+                    val label = localizedStringResource(
+                        when (option) {
+                            com.shieldstream.tv.model.PlaybackPriority.QUALITY_FIRST -> StringsR.string.settings_play_priority_quality
+                            com.shieldstream.tv.model.PlaybackPriority.SPANISH_FIRST -> StringsR.string.settings_play_priority_spanish
+                            com.shieldstream.tv.model.PlaybackPriority.SPANISH_ONLY -> StringsR.string.settings_play_priority_spanish_only
+                        },
+                    )
+                    val selected = option == priority
+                    Box(
+                        Modifier
+                            .background(
+                                if (selected) Color(0xFFE50914) else Color.Transparent,
+                                RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = if (selected) "✓ $label" else label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) Color.White else SettingsMuted,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -93,6 +93,7 @@ fun PhoneConfigScreen(
                         ),
                         fontFamily = DisplayFont,
                         fontSize = 44.sp,
+                        lineHeight = 48.sp,
                         color = Color.White,
                     )
                 }

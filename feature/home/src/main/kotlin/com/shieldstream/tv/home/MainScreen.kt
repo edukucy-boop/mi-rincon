@@ -41,6 +41,7 @@ fun MainScreen(
     onUpNext: (CatalogItem, Episode) -> Unit,
     onPlaySomething: (CatalogItem, EpisodeTarget?) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenSetup: () -> Unit = onOpenSettings,
     onOpenDownloads: () -> Unit = {},
     onOpenTdtChannel: (TdtChannel) -> Unit = {},
     profileInitial: String? = null,
@@ -87,8 +88,15 @@ fun MainScreen(
         )
     }
 
-    BackHandler(enabled = showExitConfirmation || shouldRequestExit(category != null, topBarFocused)) {
-        showExitConfirmation = !showExitConfirmation
+    BackHandler(enabled = showExitConfirmation || category == null) {
+        when {
+            showExitConfirmation -> showExitConfirmation = false
+            tab != TopTab.HOME -> {
+                tab = TopTab.HOME
+                focusMenuAfterSwitch = false
+            }
+            else -> showExitConfirmation = true
+        }
     }
 
     val saveable = rememberSaveableStateHolder()
@@ -102,7 +110,7 @@ fun MainScreen(
                 onBack = { category = null },
             )
             tab == TopTab.SEARCH || tab == TopTab.MY_LIST || tab == TopTab.TDT -> {
-                Column(Modifier.fillMaxSize().onBackKey(enabled = !topBarFocused) { focusTopBar() }) {
+                Column(Modifier.fillMaxSize()) {
                     topBar(Modifier)
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         when (tab) {
@@ -122,6 +130,8 @@ fun MainScreen(
                     onUpNextClick = onUpNext,
                     onPlaySomething = onPlaySomething,
                     onOpenCategory = { category = it },
+                    onOpenSetup = onOpenSetup,
+                    onOpenTdt = { tab = TopTab.TDT },
                     onContentReady = episodeCenter::activate,
                     topBar = topBar,
                     topBarRequester = topBarRequester,

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_catalog">Catalog</string>
-    <string name="setup_tmdb_intro">Mi Rincón gets artwork, synopses, seasons and age ratings from TMDB. The key is free.</string>
+    <string name="setup_tmdb_intro">Free and required for artwork, synopses and seasons. If you only want live TDT, you can skip this step.</string>
     <string name="setup_tmdb_step_account">Create a free account at themoviedb.org (or sign in).</string>
-    <string name="setup_tmdb_step_api">In your profile: Settings → API → request a key for personal use.</string>
+    <string name="setup_tmdb_step_api">In your profile: Settings → API → request a personal-use key (in the Developer form, personal home-use details are fine).</string>
     <string name="setup_tmdb_step_copy">Copy the “API Key” (32 letters and numbers, not the long token) and type it here.</string>
     <string name="setup_debrid_service">Debrid service</string>
     <string name="setup_debrid_intro">The debrid service is what plays movies at full speed. Choose yours with ◀ ▶ and connect it.</string>
@@ -30,13 +30,13 @@
     <string name="setup_copy_key">Copy it and type it here.</string>
     <string name="setup_step_counter">STEP %1$d OF 4</string>
     <string name="setup_welcome_title">Let\'s get Mi Rincón ready</string>
-    <string name="setup_welcome_body">It takes 4 steps and you only do it once. Keep your phone or computer handy to get the keys.</string>
+    <string name="setup_welcome_body">Live TDT works right away with no account. For movies and shows you only need a free TMDB key (artwork) and a debrid service (playback). Using your phone is the fastest way.</string>
     <string name="setup_catalog_artwork">Artwork and synopses (TMDB)</string>
     <string name="setup_optional_subdl">Optional (SubDL)</string>
     <string name="setup_preferences">Preferences</string>
     <string name="setup_language_audio_subtitles">Language, audio &amp; subtitles</string>
     <string name="setup_start">Start</string>
-    <string name="setup_continue_on_phone">Continue on phone</string>
+    <string name="setup_continue_on_phone">Set up from phone (Recommended)</string>
     <string name="setup_later">Later</string>
     <string name="setup_audio_subtitles_title">AUDIO &amp; SUBTITLES</string>
     <string name="setup_preferences_saved">Saved to the active profile; you can change them later.</string>
@@ -182,4 +182,7 @@ This is how subtitles will look</string>
     <string name="subtitle_reset">Reset</string>
     <string name="home_listening">Listening…</string>
     <string name="home_voice_search">Voice search</string>
+    <string name="setup_use_phone">Set up from phone</string>
+    <string name="setup_skip_to_tdt">Skip (go to TDT)</string>
+    <string name="setup_back">Back</string>
 </resources>

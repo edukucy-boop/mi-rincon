@@ -31,7 +31,7 @@
     <string name="home_view_details">View details</string>
     <string name="home_remove">Remove</string>
     <string name="home_cancel">Cancel</string>
-    <string name="home_exit_title">Exit MiRincon?</string>
+    <string name="home_exit_title">Exit Mi Rincón?</string>
     <string name="home_exit_confirm">Exit</string>
     <string name="home_hold_ok_for_options">   Hold OK for options</string>
     <string name="home_retry">Retry</string>
@@ -63,4 +63,7 @@
     <string name="home_locked">Locked</string>
     <string name="home_dismiss_new_episodes">Dismiss new episodes</string>
     <string name="home_remove_from_episodes">Remove from Episodes</string>
+    <string name="home_setup_now">Set up now</string>
+    <string name="home_watch_tdt">Watch TDT</string>
+    <string name="home_tmdb_missing_hint">To browse movies and shows, add your free TMDB key. Meanwhile you can watch live TDT.</string>
 </resources>

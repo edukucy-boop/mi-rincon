@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="setup_catalog">Catálogo</string>
-    <string name="setup_tmdb_intro">Mi Rincón saca de TMDB las portadas, sinopsis, temporadas y edades recomendadas. La clave es gratis.</string>
+    <string name="setup_tmdb_intro">Gratis y obligatoria para ver portadas, sinopsis y temporadas. Si solo quieres ver TDT, puedes omitir este paso.</string>
     <string name="setup_tmdb_step_account">Crea una cuenta gratis en themoviedb.org (o entra con la tuya).</string>
-    <string name="setup_tmdb_step_api">En tu perfil: Ajustes → API → solicita una clave de uso personal.</string>
+    <string name="setup_tmdb_step_api">En tu perfil: Ajustes → API → solicita clave de uso personal (en el formulario Developer basta con indicar uso personal en casa).</string>
     <string name="setup_tmdb_step_copy">Copia la «Clave de la API» (32 letras y números, no el token largo) y escríbela aquí.</string>
     <string name="setup_debrid_service">Servicio debrid</string>
-    <string name="setup_debrid_intro">El debrid es el que reproduce las películas a toda velocidad. Elige el tuyo con ◀ ▶ y conéctalo.</string>
+    <string name="setup_debrid_intro">Necesario para reproducir películas y series a máxima velocidad (servicio externo de pago como Real-Debrid o AllDebrid). Elige el tuyo con ◀ ▶ y conéctalo.</string>
     <string name="setup_debrid_torrentio"> Va a través de Torrentio, como en Stremio.</string>
     <string name="setup_extra_subtitles">Subtítulos extra</string>
     <string name="setup_subdl_intro">Opcional. Con una clave de SubDL aparecen más subtítulos externos. OpenSubtitles ya funciona sin clave.</string>
@@ -30,13 +30,13 @@
     <string name="setup_copy_key">Cópiala y escríbela aquí.</string>
     <string name="setup_step_counter">PASO %1$d DE 4</string>
     <string name="setup_welcome_title">Vamos a dejar Mi Rincón listo</string>
-    <string name="setup_welcome_body">Son 4 pasos y solo se hace una vez. Ten a mano el móvil o el ordenador para sacar las claves.</string>
+    <string name="setup_welcome_body">La TDT en directo ya funciona sin cuentas. Para películas y series solo necesitas una clave gratis de TMDB (portadas) y un servicio debrid (reproducción). Lo más rápido es configurarlo desde el móvil.</string>
     <string name="setup_catalog_artwork">Portadas y sinopsis (TMDB)</string>
     <string name="setup_optional_subdl">Opcional (SubDL)</string>
     <string name="setup_preferences">Preferencias</string>
     <string name="setup_language_audio_subtitles">Idioma, audio y subtítulos</string>
     <string name="setup_start">Empezar</string>
-    <string name="setup_continue_on_phone">Continuar en el móvil</string>
+    <string name="setup_continue_on_phone">Configurar desde el móvil (Recomendado)</string>
     <string name="setup_later">Más tarde</string>
     <string name="setup_audio_subtitles_title">AUDIO Y SUBTÍTULOS</string>
     <string name="setup_preferences_saved">Se guardan en el perfil activo y puedes cambiarlas después.</string>
@@ -182,4 +182,7 @@ Así se verán los subtítulos</string>
     <string name="subtitle_reset">Restablecer</string>
     <string name="home_listening">Escuchando…</string>
     <string name="home_voice_search">Buscar por voz</string>
+    <string name="setup_use_phone">Configurar desde el móvil</string>
+    <string name="setup_skip_to_tdt">Omitir (ir a TDT)</string>
+    <string name="setup_back">Atrás</string>
 </resources>

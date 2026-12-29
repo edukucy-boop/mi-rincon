@@ -105,7 +105,7 @@ fun TraktConnectScreen(onDone: () -> Unit, viewModel: TraktConnectViewModel = hi
                         }
                         Spacer(Modifier.height(24.dp))
                         Text(
-                            localizedStringResource(StringsR.string.settings_waiting_the_code_expires_in) +
+                            localizedStringResource(StringsR.string.settings_waiting_the_code_expires_in).trimEnd() + " " +
                                 "%d:%02d".format(s.secondsLeft / 60, s.secondsLeft % 60),
                             color = ProfileMuted,
                             fontSize = 18.sp,
