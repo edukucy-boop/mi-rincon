@@ -141,6 +141,12 @@
     <string name="settings_castellano_finder">Mi Rincón own finder: Spanish sites (MejorTorrent, Wolfmax4k…) and searches with the Spanish title. Only sources for this title with Castilian Spanish audio. Real-Debrid or AllDebrid.</string>
     <string name="settings_intro_always">Mi Rincón intro every time</string>
     <string name="settings_intro_always_summary">On: plays every time you open Mi Rincón. Off: only when the app starts or when Home and its artwork need reloading (after more than 30 minutes away).</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_skin">App theme</string>
+    <string name="settings_skin_summary">◀ ▶ to change: the whole app updates right away. The accent colour is still your profile\'s.</string>
+    <string name="settings_skin_bambi">Mi Rincón</string>
+    <string name="settings_skin_oled">OLED</string>
+    <string name="settings_skin_glass">Glass</string>
     <string name="settings_soft_backdrops">Soft backgrounds</string>
     <string name="settings_soft_backdrops_summary">Blurs the artwork behind the Home rows so titles stand out.</string>
     <string name="settings_high_res_backdrops">High-resolution backgrounds</string>
@@ -156,7 +162,7 @@
     <string name="settings_followed_shows_only_checks_for_releases_every">Followed shows only. Checks for releases every 12 hours when online; watched and dismissed episodes are skipped.</string>
     <string name="settings_device_optimization">Device optimization</string>
     <string name="settings_bambi_adapts_memory_buffering_thumbnails_and_sources">Mi Rincón adapts memory, buffering, thumbnails and sources to the detected decoders and HDR support.</string>
-    <string name="settings_uses_your_manual_settings_and_shield_compatible">Uses your manual settings and Shield-compatible source selection.</string>
+    <string name="settings_uses_your_manual_settings_and_shield_compatible">Uses your manual settings and TV-compatible source selection.</string>
     <string name="settings_none_detected">none detected</string>
     <string name="settings_no_hdr_detected">No HDR detected</string>
     <string name="settings_constrained_memory">constrained memory</string>

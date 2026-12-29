@@ -57,7 +57,7 @@ class DeviceTransfer @Inject constructor(
         s.start(5_000)
         server = s
         val info = NsdServiceInfo().apply {
-            serviceName = "Bambi · ${Build.MODEL}"
+            serviceName = "Mi Rincón · ${Build.MODEL}"
             serviceType = SERVICE_TYPE
             port = s.listeningPort
         }

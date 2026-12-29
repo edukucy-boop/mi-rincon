@@ -1,6 +1,20 @@
 # Changelog
 
-## [1.0.8] - MiRincon
+## 1.0.10 (2026-12-29)
+
+### Novedades de Mi Rincón
+- Asistente inicial y web QR del móvil renovados con explicaciones claras en castellano (qué es gratis, qué requiere cuenta y cómo conseguir cada clave) y botones de acceso directo a TDT y configuración móvil.
+- Navegación con el botón Atrás mejorada: desde cualquier pestaña vuelve a Inicio, y en Inicio muestra confirmación «¿Salir de Mi Rincón?».
+- Nueva sección visual «Idioma y Fuentes» en Ajustes con selector rápido (Calidad, Castellano primero, Solo castellano) y confirmación «Guardado ✓».
+- «Buscar actualizaciones» restaurado en Ajustes conectado directamente a `edukucy-boop/mi-rincon` en GitHub.
+- Diálogo de AllDebrid corregido para que el teclado no tape el código QR ni el PIN.
+
+### Integración de Bambi 1.0.10
+- Temas de apariencia: Mi Rincón, OLED y Cristal (Ajustes → Apariencia).
+- Edad recomendada, duración y géneros en la cabecera de Inicio y en las fichas; notas de IMDb (y opcionalmente MDBList), «Más como esto», filas «Porque viste…» y orden personalizable de filas de Inicio.
+- Descargas mejoradas con selección de fuente, nueva pantalla de cola/velocidad/espacio libre y corrección de congelaciones.
+- Reproductor: capítulos, retardo de audio (25 ms), brillo de subtítulos HDR, renovación automática de enlaces debrid caducados y corrección de MP4 con audio separado.
+- Mando desde el móvil (QR), servicio debrid de reserva, salvapantallas de Mi Rincón, valoración en Trakt opcional y correcciones de subtítulos, packs de temporada, catálogo infinito, tráilers con subtítulos y recuperación ante corrupción de claves.
 
 - **Multidebrid en todas las fuentes:** The Pirate Bay, Knaben, Nyaa, el buscador de castellano y Comet funcionan con
   el servicio activo (TorBox nativo; Premiumize, Debrid-Link y Offcloud a través de Torrentio).

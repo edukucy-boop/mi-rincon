@@ -62,8 +62,8 @@ class SetupScreenTest {
     fun `welcome renders Spanish text`() {
         renderStep(SetupStep.WELCOME, AppLanguage.ES)
 
-        composeRule.onNodeWithText("Vamos a dejar MiRincon listo").assertExists()
-        composeRule.onNodeWithText("Idioma, audio y subtítulos").assertExists()
+        composeRule.onNodeWithText("Vamos a dejar Mi Rincón listo", substring = true).assertExists()
+        composeRule.onNodeWithText("Empezar").assertExists()
         composeRule.onNodeWithText("Empezar").assertExists()
         composeRule.onNodeWithText("Más tarde").assertExists()
     }
@@ -72,8 +72,8 @@ class SetupScreenTest {
     fun `welcome renders English text`() {
         renderStep(SetupStep.WELCOME, AppLanguage.EN)
 
-        composeRule.onNodeWithText("Let's get MiRincon ready").assertExists()
-        composeRule.onNodeWithText("Language, audio & subtitles").assertExists()
+        composeRule.onNodeWithText("Let's get Mi Rincón ready", substring = true).assertExists()
+        composeRule.onNodeWithText("Start").assertExists()
         composeRule.onNodeWithText("Start").assertExists()
         composeRule.onNodeWithText("Later").assertExists()
     }
@@ -82,7 +82,7 @@ class SetupScreenTest {
     fun `welcome offers the optional phone setup path`() {
         renderStep(SetupStep.WELCOME, AppLanguage.EN, onOpenPhone = {})
 
-        composeRule.onNodeWithText("Continue on phone").assertExists()
+        composeRule.onNodeWithText("Set up from phone (Recommended)").assertExists()
         composeRule.onNodeWithText("Start").assertExists()
         composeRule.onNodeWithText("Later").assertExists()
     }

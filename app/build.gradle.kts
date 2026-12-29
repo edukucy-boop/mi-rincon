@@ -1,4 +1,4 @@
-﻿plugins {
+plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
@@ -34,8 +34,8 @@ android {
         applicationId = "com.mirincon.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 110
-        versionName = "1.0.9"
+        versionCode = 111
+        versionName = "1.0.10"
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
         buildConfigField("String", "RD_TOKEN", "\"$rdToken\"")
