@@ -55,7 +55,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.shieldstream.tv.domain.TdtSelectionHolder
 import com.shieldstream.tv.ui.theme.AppColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -70,19 +72,59 @@ fun TdtPlayerScreen(
         return
     }
 
-    val context = LocalContext.current
     var urlIndex by remember(current.id) { mutableIntStateOf(0) }
+    var officialRetries by remember(current.id, urlIndex) { mutableIntStateOf(0) }
+    val source = current.streamUrls.getOrElse(urlIndex) { current.streamUrls.first() }
+    // YouTube: primero se intenta sacar el HLS del directo (Media3); si no, el embebido oficial.
+    var youtubeHls by remember(current.id, urlIndex) { mutableStateOf<String?>(null) }
+    var youtubeFailed by remember(current.id, urlIndex) { mutableStateOf(false) }
+    var referer by remember(current.id, urlIndex) { mutableStateOf<String?>(null) }
+    val officialWeb = OfficialLiveResolver.isOfficial(source)
+    if (source.startsWith("yt:") || officialWeb) {
+        LaunchedEffect(source) {
+            if (officialWeb) {
+                val r = withContext(Dispatchers.IO) { OfficialLiveResolver.resolve(source) }
+                if (r != null) {
+                    referer = r.referer
+                    youtubeHls = r.url
+                } else {
+                    youtubeFailed = true
+                }
+            } else {
+                val hls = withContext(Dispatchers.IO) { YoutubeLiveResolver.resolveHls(source.removePrefix("yt:")) }
+                if (hls != null) youtubeHls = hls else youtubeFailed = true
+            }
+        }
+        if (youtubeHls == null) {
+            if (youtubeFailed) {
+                TdtWebPlayer(channelName = current.name, source = source, onBack = onBack)
+            } else {
+                BackHandler(onBack = onBack)
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = AppColors.Accent)
+                }
+            }
+            return
+        }
+    } else if (isTdtWebSource(source)) {
+        TdtWebPlayer(channelName = current.name, source = source, onBack = onBack)
+        return
+    }
+
+    val context = LocalContext.current
     var isBuffering by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showOverlay by remember { mutableStateOf(true) }
     val rootFocus = remember { FocusRequester() }
 
-    val player = remember(context) {
-        val httpFactory = DefaultHttpDataSource.Factory()
+    val httpFactory = remember(context) {
+        DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(15_000)
+    }
+    val player = remember(context) {
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         ExoPlayer.Builder(context, renderers)
@@ -100,6 +142,13 @@ fun TdtPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                // CDN de Atresmedia: 492 intermitente; se reintenta la misma fuente unas veces.
+                if (officialWeb && officialRetries < 4) {
+                    officialRetries += 1
+                    player.prepare()
+                    player.playWhenReady = true
+                    return
+                }
                 if (urlIndex + 1 < current.streamUrls.size) {
                     urlIndex += 1
                 } else {
@@ -119,7 +168,8 @@ fun TdtPlayerScreen(
     LaunchedEffect(current.id, urlIndex) {
         isBuffering = true
         errorMessage = null
-        val url = current.streamUrls[urlIndex]
+        val url = youtubeHls ?: current.streamUrls[urlIndex]
+        httpFactory.setDefaultRequestProperties(referer?.let { mapOf("Referer" to it) } ?: emptyMap())
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.playWhenReady = true

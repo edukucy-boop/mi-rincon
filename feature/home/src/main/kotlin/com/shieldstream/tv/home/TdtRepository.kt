@@ -86,19 +86,21 @@ class TdtRepository @Inject constructor(
         return null
     }
 
-    private fun parseRows(raw: String): List<TdtRow> {
+    internal fun parseRows(raw: String): List<TdtRow> {
         val root = JSONObject(raw)
         val countries = root.optJSONArray("countries") ?: return emptyList()
-        var spain: JSONObject? = null
+        // España primero y después el resto de países (Internacional).
+        val ordered = ArrayList<JSONObject>()
         for (i in 0 until countries.length()) {
             val c = countries.optJSONObject(i) ?: continue
             val name = c.optString("name")
-            if (name.equals("Spain", ignoreCase = true) || name.equals("España", ignoreCase = true)) {
-                spain = c
-                break
-            }
+            if (name.equals("Spain", ignoreCase = true) || name.equals("España", ignoreCase = true)) ordered.add(0, c) else ordered.add(c)
         }
-        val ambits = spain?.optJSONArray("ambits") ?: return emptyList()
+        val ambits = org.json.JSONArray()
+        for (c in ordered) {
+            val arr = c.optJSONArray("ambits") ?: continue
+            for (i in 0 until arr.length()) ambits.put(arr.optJSONObject(i))
+        }
 
         val byAmbit = LinkedHashMap<String, List<TdtChannel>>()
         for (i in 0 until ambits.length()) {
@@ -111,16 +113,28 @@ class TdtRepository @Inject constructor(
                 val name = ch.optString("name").trim()
                 if (name.isBlank()) continue
                 val logo = ch.optString("logo").takeIf { it.startsWith("http") }
-                val options = ch.optJSONArray("options") ?: continue
-                val urls = ArrayList<String>()
-                for (k in 0 until options.length()) {
-                    val opt = options.optJSONObject(k) ?: continue
+                val options = ch.optJSONArray("options")
+                val m3u8 = ArrayList<String>()
+                val youtube = ArrayList<String>()
+                val stream = ArrayList<String>()
+                for (k in 0 until (options?.length() ?: 0)) {
+                    val opt = options?.optJSONObject(k) ?: continue
                     val fmt = opt.optString("format").lowercase()
                     val url = opt.optString("url").trim()
-                    if (url.startsWith("http") && (fmt == "m3u8" || url.contains(".m3u8", ignoreCase = true))) {
-                        urls.add(url)
+                    if (!url.startsWith("http")) continue
+                    when {
+                        fmt == "m3u8" || url.contains(".m3u8", ignoreCase = true) -> m3u8.add(url)
+                        fmt == "youtube" || url.contains("youtu") -> youtube.add(YT_PREFIX + url)
+                        else -> stream.add(WEB_PREFIX + url)
                     }
                 }
+                // Sin m3u8, YouTube ni stream: la web oficial del canal (Cuatro, Telecinco, La 7 de Murcia...).
+                val web = ch.optString("web").trim()
+                if (m3u8.isEmpty() && youtube.isEmpty() && stream.isEmpty() && web.startsWith("http")) {
+                    stream.add(WEB_PREFIX + web)
+                }
+                // Preferencia: m3u8 primero; si falla, se pasa a la siguiente fuente.
+                val urls = m3u8 + youtube + stream
                 if (urls.isNotEmpty()) {
                     channels.add(
                         TdtChannel(
@@ -129,12 +143,20 @@ class TdtRepository @Inject constructor(
                             logoUrl = logo,
                             category = ambitName,
                             streamUrls = urls.distinct(),
+                            badge = when {
+                                m3u8.isNotEmpty() -> null
+                                youtube.isNotEmpty() -> "YouTube"
+                                else -> "Web"
+                            },
                         ),
                     )
                 }
             }
             if (channels.isNotEmpty()) byAmbit[ambitName] = channels
         }
+
+        // Antena 3, laSexta, Neox, Nova, Mega y Atreseries ya no están en TDTChannels: se abren en su directo oficial.
+        byAmbit["Generalistas"] = withAtresmedia(byAmbit["Generalistas"].orEmpty())
 
         val allChannels = byAmbit.values.flatten()
         val mainChannels = ArrayList<TdtChannel>()
@@ -171,10 +193,49 @@ class TdtRepository @Inject constructor(
             }
         }
 
+        // El resto de ambitos (otras comunidades, internacionales...) para que salgan todos los canales.
+        for ((ambitName, list) in byAmbit) {
+            if (ambitName == "Generalistas") continue
+            val rest = list.filter { it.id !in usedIds }
+            if (rest.isEmpty() || rows.any { it.id == "tdt_$ambitName" }) continue
+            rest.forEach { usedIds.add(it.id) }
+            rows.add(TdtRow("tdt_$ambitName", "En directo — " + ambitName.removePrefix("Int. "), rest))
+        }
+
         return rows
     }
 
+    private fun withAtresmedia(generalistas: List<TdtChannel>): List<TdtChannel> {
+        val out = generalistas.toMutableList()
+        for ((name, slug) in ATRESMEDIA) {
+            if (out.any { it.name.equals(name, ignoreCase = true) }) continue
+            out.add(
+                TdtChannel(
+                    id = "Generalistas::$name",
+                    name = name,
+                    logoUrl = null,
+                    category = "Generalistas",
+                    streamUrls = listOf(WEB_PREFIX + "https://www.atresplayer.com/directos/$slug/"),
+                    badge = "Web",
+                ),
+            )
+        }
+        return out
+    }
+
     companion object {
+        const val YT_PREFIX = "yt:"
+        const val WEB_PREFIX = "web:"
+
+        private val ATRESMEDIA = listOf(
+            "Antena 3" to "antena3",
+            "laSexta" to "lasexta",
+            "Neox" to "neox",
+            "Nova" to "nova",
+            "Mega" to "mega",
+            "Atreseries" to "atreseries",
+        )
+
         private val TDT_JSON_URLS = listOf("https://www.tdtchannels.com/lists/tv.json", "https://tdtchannels.com/lists/tv.json")
         private const val CACHE_FILE = "tdtchannels_tv.json"
         private const val CACHE_MS = 24L * 60L * 60L * 1000L

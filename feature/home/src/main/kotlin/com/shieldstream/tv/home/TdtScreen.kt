@@ -141,8 +141,8 @@ private fun TdtChannelCard(
                 .height(74.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.Black.copy(alpha = 0.35f)),
-            contentAlignment = Alignment.Center,
         ) {
+          Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (!channel.logoUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = channel.logoUrl,
@@ -157,6 +157,19 @@ private fun TdtChannelCard(
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 )
             }
+          }
+          channel.badge?.let { badge ->
+              Text(
+                  text = badge,
+                  color = Color.White,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  modifier = Modifier
+                      .align(Alignment.TopEnd)
+                      .padding(4.dp)
+                      .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                      .padding(horizontal = 6.dp, vertical = 2.dp),
+              )
+          }
         }
         Spacer(Modifier.height(10.dp))
         Row(

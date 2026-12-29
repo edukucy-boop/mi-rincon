@@ -19,7 +19,7 @@ dependencyResolutionManagement {
         mavenCentral()
         // Solo para el detector de voz WebRTC (sincronía de subtítulos por el audio).
         maven("https://jitpack.io") {
-            content { includeGroup("com.github.gkonovalov.android-vad") }
+            content { includeGroup("com.github.gkonovalov.android-vad"); includeGroup("com.github.TeamNewPipe") }
         }
     }
 }
