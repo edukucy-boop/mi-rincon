@@ -224,6 +224,56 @@ class TdtRepository @Inject constructor(
     }
 
     companion object {
+        private fun normalized(name: String): String =
+            java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}+"), "")
+                .lowercase(java.util.Locale.ROOT)
+                .replace("+", "mas")
+                .replace(Regex("[^a-z0-9]"), "")
+
+        private val HIDDEN_MAIN = setOf(
+            "Squirrel", "Squirrel 2", "El Toro TV", "Real Madrid TV", "Euronews", "La Séptima", "RNE Accesible",
+        ).map(::normalized).toSet()
+
+        private val MURCIA_KEEP = setOf("La 7+", "La 7 Más", "7 Más", "7+", "La siete más").map(::normalized).toSet()
+
+        private val MAIN_BROADCASTERS = listOf(
+            "Antena 3", "laSexta", "Neox", "Nova", "Mega", "Atreseries",
+            "Cuatro", "Telecinco", "FDF", "Energy", "Divinity", "Be Mad", "Boing",
+        ).map(::normalized)
+
+        fun showAll(context: Context): Boolean =
+            context.getSharedPreferences(DISPLAY_PREFS, Context.MODE_PRIVATE).getBoolean(DISPLAY_KEY, false)
+
+        const val DISPLAY_PREFS = "tdt_display"
+        const val DISPLAY_KEY = "show_all"
+
+        /** Vista por defecto: Principales seleccionados, La 7+ de Murcia e Infantiles. */
+        fun curated(rows: List<TdtRow>): List<TdtRow> {
+            val main = rows.firstOrNull { it.id == "tdt_main" }?.channels.orEmpty()
+                .filter { normalized(it.name) !in HIDDEN_MAIN }.toMutableList()
+            val murcia = rows.firstOrNull { it.id == "tdt_R. de Murcia" }?.channels.orEmpty()
+            val murciaKeep = (murcia.firstOrNull { normalized(it.name) in MURCIA_KEEP }
+                ?: murcia.firstOrNull { ch ->
+                    val n = normalized(ch.name)
+                    ("7" in n || "siete" in n) && n.endsWith("mas")
+                })
+            val kids = rows.firstOrNull { it.id == "tdt_Infantiles" }?.channels.orEmpty()
+
+            // Si una cadena cambia de categoría en TDTChannels, se mantiene visible en Principales.
+            for (name in MAIN_BROADCASTERS) {
+                if (main.any { normalized(it.name) == name } || kids.any { normalized(it.name) == name }) continue
+                val found = rows.asSequence().flatMap { it.channels.asSequence() }
+                    .firstOrNull { normalized(it.name) == name }
+                if (found != null) main.add(found)
+            }
+            return listOf(
+                TdtRow("tdt_main", "En directo — Principales", main),
+                TdtRow("tdt_R. de Murcia", "En directo — Región de Murcia", listOfNotNull(murciaKeep)),
+                TdtRow("tdt_Infantiles", "En directo — Infantiles", kids),
+            ).filter { it.channels.isNotEmpty() }
+        }
+
         const val YT_PREFIX = "yt:"
         const val WEB_PREFIX = "web:"
 

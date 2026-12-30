@@ -357,6 +357,25 @@ private fun SettingsList(
             item { SkinCard() }
             item { ScreensaverCard() }
             item { HideSpoilersCard() }
+            item { SectionTitle("TDT") }
+            item {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val prefs = androidx.compose.runtime.remember(context) {
+                    context.applicationContext.getSharedPreferences("tdt_display", android.content.Context.MODE_PRIVATE)
+                }
+                val showAll = androidx.compose.runtime.remember(prefs) {
+                    androidx.compose.runtime.mutableStateOf(prefs.getBoolean("show_all", false))
+                }
+                OnOffCard(
+                    title = "Mostrar todos los canales de la TDT",
+                    summary = "Desactivado: solo Principales seleccionados, La 7+ y los canales infantiles.",
+                    enabled = showAll.value,
+                    onChange = { value ->
+                        prefs.edit().putBoolean("show_all", value).apply()
+                        showAll.value = value
+                    },
+                )
+            }
             item { SectionTitle(localizedStringResource(StringsR.string.settings_home)) }
             item { HomeRowsCard() }
             item { HomeRowLimitCard() }

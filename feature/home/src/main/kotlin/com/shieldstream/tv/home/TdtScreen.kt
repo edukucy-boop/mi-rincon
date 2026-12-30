@@ -52,6 +52,19 @@ fun TdtScreen(
     viewModel: TdtViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) {
+        context.applicationContext.getSharedPreferences(TdtRepository.DISPLAY_PREFS, android.content.Context.MODE_PRIVATE)
+    }
+    var showAll by remember(prefs) { mutableStateOf(TdtRepository.showAll(context)) }
+    androidx.compose.runtime.DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == TdtRepository.DISPLAY_KEY) showAll = TdtRepository.showAll(context)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        showAll = TdtRepository.showAll(context)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     when (val s = state) {
         TdtUiState.Loading -> {
@@ -73,12 +86,15 @@ fun TdtScreen(
             }
         }
         is TdtUiState.Content -> {
+            val visibleRows = remember(s.rows, showAll) {
+                if (showAll) s.rows else TdtRepository.curated(s.rows)
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(26.dp),
             ) {
-                items(s.rows, key = { it.id }) { row ->
+                items(visibleRows, key = { it.id }) { row ->
                     Column(Modifier.fillMaxWidth()) {
                         Text(
                             text = row.title,
