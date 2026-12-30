@@ -1,6 +1,6 @@
 {
   "id": "com.mirincon.webos",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "vendor": "Mi Rincon",
   "type": "web",
   "main": "index.html",

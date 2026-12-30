@@ -1,22 +1,61 @@
-Mi Rincón para LG webOS — versión 1.1.0
+Mi Rincón para LG webOS — versión 1.2.0
 =======================================
 
 Qué es
 ------
-Mi Rincón para televisores LG webOS. Inicio muestra los canales de la TDT con la misma
-lógica que la versión Android v1.0.11.1: analiza la lista de TDTChannels (tdt_tv.json),
-añade los directos oficiales de Atresmedia y Mediaset y aplica la vista curada por defecto.
+Mi Rincón para televisores LG webOS. La app tiene la misma estructura que Android:
+barra superior con pestañas Inicio | Series | Películas | TDT | Ajustes.
 
-- Mando: flechas para moverse, OK para ver un canal.
-- Ajustes: en Inicio, flecha arriba desde la primera fila lleva al botón «Ajustes» de
-  la cabecera. Dentro de Ajustes, flechas arriba/abajo para moverse, OK para cambiar y
-  Atrás para volver a Inicio.
+- Mando: flechas para moverse, OK para seleccionar.
+- En la barra superior: Izquierda/Derecha cambian de pestaña (y cargan su contenido),
+  Arriba desde la primera fila de contenido lleva a la pestaña activa, Abajo vuelve al
+  contenido y OK entra en el contenido de la pestaña.
+- Atrás desde cualquier pestaña que no sea Inicio vuelve a Inicio. Atrás en Inicio muestra
+  «¿Salir de Mi Rincón?». Atrás desde la ficha de detalle vuelve a la fila y tarjeta desde
+  la que se abrió, conservando la posición.
+
+Fase 2 — Catálogo TMDB, pestañas y ficha de detalle
+---------------------------------------------------
+- La clave de TMDB se lee de localStorage con la clave «mirincon_tmdb_key» (el formulario
+  para escribirla llega en la fase 3). No hay ninguna clave incluida en el código.
+- Sin clave, Inicio, Series y Películas muestran el aviso de que hace falta añadir la clave
+  gratuita de TMDB en Ajustes, con un botón «Ir a la TDT». La TDT funciona sin clave.
+- Si TMDB responde 401 se muestra «La clave de TMDB no es válida. Revísala en Ajustes.».
+- Conexión: https://api.themoviedb.org/3/ con language=es-ES. Pósters en
+  https://image.tmdb.org/t/p/w342 y fondos en .../w1280.
+- Filas de Inicio: Top 10 películas de la semana, Películas populares, Series populares,
+  Top 10 series de la semana, Ahora en cines y las plataformas Netflix, HBO, Prime Video y
+  Disney+ (películas y series intercaladas y deduplicadas entre plataformas en ese orden).
+- Pestaña Películas: Top 10 películas de la semana, Populares, Ahora en cines y las cuatro
+  plataformas solo con películas (originales de Netflix y HBO incluidos y deduplicados).
+- Pestaña Series: Top 10 series de la semana, Populares y las cuatro plataformas solo con
+  series deduplicadas. Las series en tendencia de España se filtran por proveedores ES
+  (flatrate, rent o buy).
+- Las filas se presentan en horizontal con pósters y título debajo; las filas Top 10 llevan
+  el número grande 1–10. Si falta un póster se muestra una tarjeta con el título. Imágenes
+  con carga perezosa (loading=lazy). Indicador «Cargando…», error con reintento por OK y
+  caché de filas en memoria durante la sesión.
+- Ficha de detalle (OK sobre un póster): fondo, póster, título, año, nota TMDB, duración o
+  temporadas, géneros, sinopsis y dónde verla en España (flatrate de watch/providers).
+  En series hay selector de temporada con Izquierda/Derecha y lista de episodios con
+  número, título y fecha. Los botones «Fuentes» y «Reproducir» muestran «La búsqueda de
+  fuentes llegará en la siguiente actualización.».
+- Las filas de Trakt de Android se omiten porque requieren otra clave.
+
+Fase 1 — TDT, Ajustes y reproducción
+------------------------------------
+La pestaña TDT mantiene los canales de la TDT con la misma lógica que la versión Android
+v1.0.11.1: analiza la lista de TDTChannels (tdt_tv.json), añade los directos oficiales de
+Atresmedia y Mediaset y aplica la vista curada por defecto.
+
+- Ajustes está en su pestaña de la barra superior. Dentro de Ajustes, flechas arriba/abajo
+  para moverse, OK para cambiar y Atrás para volver a Inicio.
 - Opción «Mostrar todos los canales de la TDT»: Activado/Desactivado (se guarda en
   localStorage con la clave mirincon_tdt_show_all).
-- Atrás en el reproductor o iframe vuelve a Inicio dejando el foco en el canal que se veía.
+- Atrás en el reproductor o iframe vuelve a la TDT dejando el foco en el canal que se veía.
 - Atrás en Inicio pregunta «¿Salir de Mi Rincón?».
 - Si todas las fuentes fallan sale el aviso «No se puede reproducir este canal» y con OK
-  o Atrás se vuelve a Inicio.
+  o Atrás se vuelve a la TDT.
 
 Canales y reproducción
 ----------------------
@@ -44,6 +83,7 @@ Archivos
 --------
 - app/ : código fuente de la app web (index.html, css, js, iconos, appinfo.json, tdt_tv.json).
   - js/tdt.js: análisis de tdt_tv.json, filas y vista curada.
+  - js/tmdb.js: catálogo TMDB (filas, deduplicado de plataformas, detalle y episodios).
   - js/official.js: resolución de Atresmedia/Mediaset y puente con el servicio de webOS.
   - js/tdt_fallback.js: copia de tdt_tv.json embebida para arrancar desde file://.
   - js/hls.min.js: hls.js (Apache-2.0, ver LICENSE-hls.js.txt).
@@ -74,7 +114,7 @@ Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Develo
 4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
       ares-novacom --device lgtele --getkey
 5. Instala y abre la app (cambia el nombre del IPK por el generado):
-      ares-install --device lgtele "com.mirincon.webos_1.1.0_all.ipk"
+      ares-install --device lgtele "com.mirincon.webos_1.2.0_all.ipk"
       ares-launch --device lgtele com.mirincon.webos
 
 Importante: el Modo Desarrollador caduca
