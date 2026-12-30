@@ -42,6 +42,7 @@
     </main>
 
     <footer id="mainFooter">Flechas: moverse &nbsp;·&nbsp; OK: seleccionar &nbsp;·&nbsp; Arriba en la primera fila: pestañas &nbsp;·&nbsp; Atrás: volver o salir</footer>
+    <div id="settingsMsg" class="toast hidden"></div>
   </div>
 
   <div id="detail" class="hidden">
@@ -107,10 +108,48 @@
     </div>
   </div>
 
+  <div id="tmdbDialog" class="overlay hidden">
+    <div class="dialog tmdbDialogBox">
+      <p class="dialogTitle">Clave de TMDB</p>
+      <p class="dialogDesc">Escribe tu clave gratuita de TMDB y pulsa Guardar.</p>
+      <input id="tmdbInput" class="settingInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" tabindex="-1" aria-label="Clave de TMDB">
+      <div id="tmdbMsg" class="dialogMsg hidden"></div>
+      <div class="buttons">
+        <button id="tmdbSave" class="btn focusable" tabindex="-1">Guardar</button>
+        <button id="tmdbSaveAnyway" class="btn focusable hidden" tabindex="-1">Guardar sin comprobar</button>
+        <button id="tmdbCancel" class="btn focusable" tabindex="-1">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rdCode" class="overlay hidden">
+    <div class="dialog rdCodeBox">
+      <p class="rdCodeTitle">Entra en https://real-debrid.com/device e introduce este código:</p>
+      <div id="rdUserCode" class="rdUserCode"></div>
+      <div id="rdCodeStatus" class="dialogMsg"></div>
+      <div class="buttons">
+        <button id="rdCodeCancel" class="btn focusable" tabindex="-1">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="adCode" class="overlay hidden">
+    <div class="dialog rdCodeBox">
+      <p class="rdCodeTitle">Entra en https://alldebrid.com/pin e introduce este PIN:</p>
+      <div id="adUserCode" class="rdUserCode"></div>
+      <div id="adCodeStatus" class="dialogMsg"></div>
+      <div class="buttons">
+        <button id="adCodeCancel" class="btn focusable" tabindex="-1">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
   <script src="js/hls.min.js"></script>
   <script src="js/tdt_fallback.js"></script>
   <script src="js/tdt.js"></script>
   <script src="js/official.js"></script>
+  <script src="js/rd.js"></script>
+  <script src="js/alldebrid.js"></script>
   <script src="js/tmdb.js"></script>
   <script src="js/app.js"></script>
 </body>

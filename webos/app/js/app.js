@@ -1,5 +1,6 @@
-/* Mi Rincón webOS 1.2.0 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
-   catálogo TMDB con ficha de detalle y TDT curada (fase 1 conservada).
+/* Mi Rincón webOS 1.3.0 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
+   catálogo TMDB con ficha de detalle, TDT curada y Ajustes completos (clave TMDB,
+   conexión Real-Debrid por código de dispositivo, AllDebrid por PIN y idioma al buscar fuentes).
    JavaScript ES5/ES6 básico para Chromium 68+ (sin optional chaining, ?? ni replaceAll). */
 (function () {
   "use strict";
@@ -17,6 +18,21 @@
   var rowsEl = document.getElementById("rows");
   var settingsView = document.getElementById("settingsView");
   var settingsListEl = document.getElementById("settingsList");
+  var settingsMsg = document.getElementById("settingsMsg");
+  var tmdbDialogEl = document.getElementById("tmdbDialog");
+  var tmdbInput = document.getElementById("tmdbInput");
+  var tmdbMsg = document.getElementById("tmdbMsg");
+  var tmdbSave = document.getElementById("tmdbSave");
+  var tmdbSaveAnyway = document.getElementById("tmdbSaveAnyway");
+  var tmdbCancel = document.getElementById("tmdbCancel");
+  var rdCodeEl = document.getElementById("rdCode");
+  var rdUserCodeEl = document.getElementById("rdUserCode");
+  var rdCodeStatus = document.getElementById("rdCodeStatus");
+  var rdCodeCancel = document.getElementById("rdCodeCancel");
+  var adCodeEl = document.getElementById("adCode");
+  var adUserCodeEl = document.getElementById("adUserCode");
+  var adCodeStatus = document.getElementById("adCodeStatus");
+  var adCodeCancel = document.getElementById("adCodeCancel");
 
   var detailEl = document.getElementById("detail");
   var detailBg = document.getElementById("detailBg");
@@ -57,9 +73,13 @@
   var TDT = window.MiRinconTdt;
   var Official = window.MiRinconOfficial;
   var Tmdb = window.MiRinconTmdb;
+  var Rd = window.MiRinconRd;
+  var Ad = window.MiRinconAllDebrid;
 
   var KEY_JSON = "mirincon_tdt_json";
   var KEY_SHOW_ALL = "mirincon_tdt_show_all";
+  var KEY_SOURCE_LANG = "mirincon_source_lang";
+  var KEY_DEBRID_PRIMARY = "mirincon_debrid_primary";
   var TDT_JSON_URLS = [
     "https://www.tdtchannels.com/lists/tv.json",
     "https://tdtchannels.com/lists/tv.json"
@@ -68,6 +88,15 @@
   var NO_KEY_TEXT = "Para ver el catálogo de películas y series necesitas añadir tu clave gratuita de TMDB en Ajustes. Mientras tanto puedes ver la TDT.";
   var INVALID_KEY_TEXT = "La clave de TMDB no es válida. Revísala en Ajustes.";
   var SEARCH_LATER_TEXT = "La búsqueda de fuentes llegará en la siguiente actualización.";
+  var RD_NO_SERVICE_TEXT = "Real-Debrid necesita el servicio interno de la app, disponible en la tele LG.";
+  var AD_NO_SERVICE_TEXT = "AllDebrid necesita el servicio interno de la app, disponible en la tele LG.";
+  var SOURCE_LANG_VALUES = ["quality", "spanish", "spanish_only"];
+  var SOURCE_LANG_LABELS = {
+    quality: "Calidad, luego castellano",
+    spanish: "Castellano, luego calidad",
+    spanish_only: "Solo castellano"
+  };
+  var SOURCE_LANG_DEFAULT = "spanish";
 
   // ---------- Pestañas y estado general ----------
   var tabOrder = ["home", "series", "movies", "tdt", "settings"];
@@ -96,6 +125,17 @@
   var stateShowAll = false;
   var settingEls = [];
   var settingsIndex = 0;
+  var settingsOptions = [];
+  var settingsFocusId = null;
+  var settingsMsgTimer = null;
+
+  // ---------- Ajustes: clave TMDB, Real-Debrid, AllDebrid e idioma de fuentes ----------
+  var sourceLang = SOURCE_LANG_DEFAULT;
+  var tmdbBusy = false;
+  var tmdbCheckToken = 0;
+  var tmdbFocus = "input";
+  var rdFlow = null;
+  var adFlow = null;
 
   // ---------- Catálogo TMDB ----------
   var catalogCache = { home: null, series: null, movies: null };
@@ -132,16 +172,6 @@
   var osdTimer = null;
   var warnTimer = null;
   var frameLoadTimer = null;
-
-  var settingsOptions = [
-    {
-      id: "showAll",
-      title: "Mostrar todos los canales de la TDT",
-      description: "Desactivado: solo Principales seleccionados, La 7+ y los canales infantiles.",
-      isOn: function () { return stateShowAll; },
-      toggle: function () { setShowAll(!stateShowAll); }
-    }
-  ];
 
   function show(el) { if (el) el.classList.remove("hidden"); }
   function hide(el) { if (el) el.classList.add("hidden"); }
@@ -437,7 +467,12 @@
   function switchTab(tab, opts) {
     if (!tabMap[tab]) return;
     opts = opts || {};
+    if (screen === "main" && tab !== "settings") {
+      if (rdFlow) finishRdFlow();
+      if (adFlow) finishAdFlow();
+    }
     activeTab = tab;
+    mainFocus = opts.focusContent ? "content" : "tab";
     updateTabHighlight();
     subTitle.textContent = tabLabels[tab] || "";
     hide(catalogView);
@@ -448,12 +483,11 @@
       if (!tdtRows.length) buildTdt();
     } else if (tab === "settings") {
       show(settingsView);
-      if (!settingEls.length) renderSettings();
+      renderSettings();
       updateSettingValues();
     } else {
       show(catalogView);
     }
-    mainFocus = opts.focusContent ? "content" : "tab";
     if (tab === "home" || tab === "series" || tab === "movies") {
       activateCatalogTab(tab);
     }
@@ -530,6 +564,29 @@
     if (screen === "main" && activeTab !== "tdt" && activeTab !== "settings" && mainFocus === "content") {
       if (btnLabel) focusStatusBtn();
       else clearFocus();
+    }
+  }
+
+  function invalidateCatalog() {
+    catalogCache = { home: null, series: null, movies: null };
+    catalogLoadSeq.home++;
+    catalogLoadSeq.series++;
+    catalogLoadSeq.movies++;
+    catalogUiMode = "none";
+    catalogStatusAction = null;
+    catalogRows = [];
+    catalogRowsEl.innerHTML = "";
+    hide(catalogStatus);
+    hide(catalogRowsEl);
+  }
+
+  function reloadCatalogAfterKeyChange() {
+    invalidateCatalog();
+    if (activeTab === "home" || activeTab === "series" || activeTab === "movies") {
+      activateCatalogTab(activeTab);
+    } else {
+      // Precarga Inicio mientras el usuario sigue en Ajustes.
+      loadCatalog("home");
     }
   }
 
@@ -767,41 +824,348 @@
     buildTdt();
   }
 
-  function renderSettings() {
+  function safeRemove(key) {
+    try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+  }
+
+  function loadSourceLang() {
+    var saved = safeGet(KEY_SOURCE_LANG);
+    if (saved && Object.prototype.hasOwnProperty.call(SOURCE_LANG_LABELS, saved)) return saved;
+    return SOURCE_LANG_DEFAULT;
+  }
+
+  function sourceLangLabel(value) {
+    if (Object.prototype.hasOwnProperty.call(SOURCE_LANG_LABELS, value)) return SOURCE_LANG_LABELS[value];
+    return SOURCE_LANG_LABELS[SOURCE_LANG_DEFAULT];
+  }
+
+  function setSourceLang(value) {
+    if (SOURCE_LANG_VALUES.indexOf(value) === -1) return;
+    sourceLang = value;
+    safeSet(KEY_SOURCE_LANG, value);
+    updateSettingValues();
+    showSettingsToast("Guardado ✓", 2500);
+  }
+
+  function cycleSourceLang(step) {
+    var idx = SOURCE_LANG_VALUES.indexOf(sourceLang);
+    if (idx < 0) idx = SOURCE_LANG_VALUES.indexOf(SOURCE_LANG_DEFAULT);
+    var len = SOURCE_LANG_VALUES.length;
+    var delta = typeof step === "number" ? step : 1;
+    idx = ((idx + delta) % len + len) % len;
+    setSourceLang(SOURCE_LANG_VALUES[idx]);
+  }
+
+  function tmdbStatusText() {
+    var key = getTmdbKey();
+    if (!key) return "Sin configurar";
+    var tail = key.length <= 4 ? key : key.slice(-4);
+    return "Configurada (termina en " + tail + ")";
+  }
+
+  function formatRdExpiration(value) {
+    if (!value) return "";
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+    if (m) return m[3] + "/" + m[2] + "/" + m[1];
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return "";
+    var day = d.getDate();
+    var month = d.getMonth() + 1;
+    return (day < 10 ? "0" + day : String(day)) + "/" + (month < 10 ? "0" + month : String(month)) + "/" + d.getFullYear();
+  }
+
+  function getRdSession() {
+    if (!Rd) return null;
+    var s = Rd.getSession();
+    if (!s || typeof s !== "object") return null;
+    if (!s.access_token && !s.refresh_token) return null;
+    return s;
+  }
+
+  function rdStatusText() {
+    var s = getRdSession();
+    if (!s) return "Sin conectar";
+    if (s.username) return "Conectado como " + String(s.username);
+    return "Conectado";
+  }
+
+  function rdStatusDescription() {
+    var s = getRdSession();
+    if (!s) return "Conecta tu cuenta de Real-Debrid para reproducir enlaces.";
+    if (String(s.type || "").toLowerCase() === "premium") {
+      var dateText = formatRdExpiration(s.expiration);
+      if (dateText) return "Premium hasta " + dateText;
+      return "Cuenta premium";
+    }
+    return "Cuenta gratuita";
+  }
+
+  function formatAdPremiumDate(value) {
+    var sec = Number(value);
+    if (!isFinite(sec) || sec <= 0) return "";
+    return formatRdExpiration(new Date(sec * 1000));
+  }
+
+  function getAdSession() {
+    if (!Ad) return null;
+    var s = Ad.getSession();
+    if (!s || typeof s !== "object") return null;
+    if (!s.apikey) return null;
+    return s;
+  }
+
+  function adStatusText() {
+    var s = getAdSession();
+    if (!s) return "Sin conectar";
+    if (s.username) return "Conectado como " + String(s.username);
+    return "Conectado";
+  }
+
+  function adStatusDescription() {
+    var s = getAdSession();
+    if (!s) return "Conecta tu cuenta de AllDebrid para reproducir enlaces.";
+    if (s.isPremium === true || s.isPremium === 1 || s.isPremium === "true" || s.isPremium === "1") {
+      var dateText = formatAdPremiumDate(s.premiumUntil);
+      if (dateText) return "Premium hasta " + dateText;
+      return "Cuenta premium";
+    }
+    return "Cuenta gratuita";
+  }
+
+  function getStoredDebridPrimary() {
+    var v = safeGet(KEY_DEBRID_PRIMARY);
+    if (v === "realdebrid" || v === "alldebrid") return v;
+    return null;
+  }
+
+  function getDebridPrimary() {
+    var hasRd = !!getRdSession();
+    var hasAd = !!getAdSession();
+    if (hasRd && hasAd) {
+      return getStoredDebridPrimary() === "alldebrid" ? "alldebrid" : "realdebrid";
+    }
+    if (hasAd) return "alldebrid";
+    if (hasRd) return "realdebrid";
+    return getStoredDebridPrimary() || "realdebrid";
+  }
+
+  function syncDebridPrimaryStorage() {
+    var hasRd = !!getRdSession();
+    var hasAd = !!getAdSession();
+    if (hasRd && hasAd) return;
+    if (hasAd) safeSet(KEY_DEBRID_PRIMARY, "alldebrid");
+    else if (hasRd) safeSet(KEY_DEBRID_PRIMARY, "realdebrid");
+  }
+
+  function debridPrimaryLabel() {
+    return getDebridPrimary() === "alldebrid" ? "AllDebrid" : "Real-Debrid";
+  }
+
+  function cycleDebridPrimary() {
+    var connected = [];
+    if (getRdSession()) connected.push("realdebrid");
+    if (getAdSession()) connected.push("alldebrid");
+    if (!connected.length) return;
+    var current = getDebridPrimary();
+    var idx = connected.indexOf(current);
+    if (idx < 0) idx = 0;
+    var next = connected[(idx + 1) % connected.length];
+    safeSet(KEY_DEBRID_PRIMARY, next);
+    updateSettingValues();
+    showSettingsToast("Guardado ✓", 2500);
+  }
+
+  function buildSettingsModel() {
+    var entries = [];
+    entries.push({ type: "section", title: "CATÁLOGO" });
+    entries.push({
+      type: "option",
+      id: "tmdbKey",
+      title: "Clave de TMDB",
+      description: "Clave gratuita de The Movie Database para cargar el catálogo.",
+      getValue: tmdbStatusText,
+      action: openTmdbDialog
+    });
+    if (getTmdbKey()) {
+      entries.push({
+        type: "option",
+        id: "tmdbClear",
+        title: "Borrar clave de TMDB",
+        description: "Borra la clave guardada en este dispositivo.",
+        getValue: function () { return ""; },
+        action: clearTmdbKey
+      });
+    }
+    entries.push({ type: "section", title: "SERVICIOS" });
+    var rd = getRdSession();
+    entries.push({
+      type: "option",
+      id: "rdStatus",
+      title: "Real-Debrid",
+      description: rdStatusDescription(),
+      getValue: rdStatusText,
+      action: rd ? null : function () { startRdConnect(); }
+    });
+    if (rd) {
+      entries.push({
+        type: "option",
+        id: "rdDisconnect",
+        title: "Desconectar Real-Debrid",
+        description: "Borra la sesión de Real-Debrid guardada en este dispositivo.",
+        getValue: function () { return ""; },
+        action: disconnectRd
+      });
+    } else {
+      entries.push({
+        type: "option",
+        id: "rdConnect",
+        title: "Conectar Real-Debrid",
+        description: "Inicia sesión con un código desde https://real-debrid.com/device.",
+        getValue: function () { return ""; },
+        action: startRdConnect
+      });
+    }
+    var ad = getAdSession();
+    entries.push({
+      type: "option",
+      id: "adStatus",
+      title: "AllDebrid",
+      description: adStatusDescription(),
+      getValue: adStatusText,
+      action: ad ? null : function () { startAdConnect(); }
+    });
+    if (ad) {
+      entries.push({
+        type: "option",
+        id: "adDisconnect",
+        title: "Desconectar AllDebrid",
+        description: "Borra la sesión de AllDebrid guardada en este dispositivo.",
+        getValue: function () { return ""; },
+        action: disconnectAd
+      });
+    } else {
+      entries.push({
+        type: "option",
+        id: "adConnect",
+        title: "Conectar AllDebrid",
+        description: "Inicia sesión con un PIN desde https://alldebrid.com/pin",
+        getValue: function () { return ""; },
+        action: startAdConnect
+      });
+    }
+    if (rd && ad) {
+      entries.push({
+        type: "option",
+        id: "debridPrimary",
+        title: "Servicio debrid principal",
+        description: "Se usa primero para reproducir. Si falla y el otro servicio está conectado, se prueba con él.",
+        getValue: debridPrimaryLabel,
+        action: function () { cycleDebridPrimary(); },
+        onLeft: function () { cycleDebridPrimary(); },
+        onRight: function () { cycleDebridPrimary(); }
+      });
+    }
+    entries.push({ type: "section", title: "IDIOMA Y FUENTES" });
+    entries.push({
+      type: "option",
+      id: "sourceLang",
+      title: "Idioma al buscar fuentes",
+      description: "Elige qué enlaces se priorizan o filtran al pulsar «Fuentes» o «Reproducir» en una película o serie.",
+      getValue: function () { return sourceLangLabel(sourceLang); },
+      action: function () { cycleSourceLang(1); },
+      onLeft: function () { cycleSourceLang(-1); },
+      onRight: function () { cycleSourceLang(1); }
+    });
+    entries.push({ type: "section", title: "TDT" });
+    entries.push({
+      type: "option",
+      id: "showAll",
+      title: "Mostrar todos los canales de la TDT",
+      description: "Desactivado: solo Principales seleccionados, La 7+ y los canales infantiles.",
+      getValue: function () { return stateShowAll ? "Activado" : "Desactivado"; },
+      action: function () { setShowAll(!stateShowAll); }
+    });
+    return entries;
+  }
+
+  function renderSettings(focusId) {
+    var currentId = focusId;
+    if (!currentId && settingOptionsExists(settingsIndex)) {
+      currentId = settingsOptions[settingsIndex].id;
+    }
+    var entries = buildSettingsModel();
     settingsListEl.innerHTML = "";
+    settingsOptions = [];
     settingEls = [];
-    for (var i = 0; i < settingsOptions.length; i++) {
-      var opt = settingsOptions[i];
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      if (entry.type === "section") {
+        var section = document.createElement("h2");
+        section.className = "settingSection";
+        section.textContent = entry.title;
+        settingsListEl.appendChild(section);
+        continue;
+      }
+      var idx = settingsOptions.length;
       var el = document.createElement("div");
       el.className = "setting focusable";
       el.setAttribute("tabindex", "-1");
-      el.setAttribute("data-index", String(i));
+      el.setAttribute("data-index", String(idx));
       var info = document.createElement("div");
       info.className = "settingInfo";
       var title = document.createElement("div");
       title.className = "settingTitle";
-      title.textContent = opt.title;
+      title.textContent = entry.title;
       info.appendChild(title);
-      if (opt.description) {
+      if (entry.description) {
         var desc = document.createElement("div");
         desc.className = "settingDesc";
-        desc.textContent = opt.description;
+        desc.textContent = entry.description;
         info.appendChild(desc);
       }
       var val = document.createElement("div");
       val.className = "settingValue";
-      val.textContent = opt.isOn() ? "Activado" : "Desactivado";
       el.appendChild(info);
       el.appendChild(val);
       settingsListEl.appendChild(el);
-      settingEls.push({ el: el, value: val, option: opt });
+      settingsOptions.push(entry);
+      settingEls.push({ el: el, value: val, option: entry });
+    }
+    var newIdx = 0;
+    if (currentId) {
+      for (var j = 0; j < settingsOptions.length; j++) {
+        if (settingsOptions[j].id === currentId) {
+          newIdx = j;
+          break;
+        }
+      }
+    }
+    if (newIdx >= settingsOptions.length) newIdx = Math.max(0, settingsOptions.length - 1);
+    settingsIndex = newIdx;
+    updateSettingValues();
+    if (screen === "main" && activeTab === "settings" && mainFocus === "content" && settingEls.length) {
+      focusSetting(settingsIndex);
     }
   }
 
   function updateSettingValues() {
     for (var i = 0; i < settingEls.length; i++) {
       var item = settingEls[i];
-      item.value.textContent = item.option.isOn() ? "Activado" : "Desactivado";
+      var v = typeof item.option.getValue === "function" ? item.option.getValue() : "";
+      item.value.textContent = v;
+      if (v) show(item.value);
+      else hide(item.value);
+    }
+  }
+
+  function scrollSettingIntoView(el) {
+    if (!settingsView || !el) return;
+    var viewRect = settingsView.getBoundingClientRect();
+    var elRect = el.getBoundingClientRect();
+    if (elRect.bottom > viewRect.bottom - 20) {
+      settingsView.scrollTop += (elRect.bottom - viewRect.bottom + 20);
+    } else if (elRect.top < viewRect.top + 20) {
+      settingsView.scrollTop -= (viewRect.top + 20 - elRect.top);
     }
   }
 
@@ -810,10 +1174,26 @@
     if (index < 0) index = 0;
     if (index >= settingEls.length) index = settingEls.length - 1;
     settingsIndex = index;
+    settingsFocusId = settingEls[index].option.id;
     mainFocus = "content";
     clearFocus();
     settingEls[index].el.classList.add("focused");
     try { settingEls[index].el.focus(); } catch (e) {}
+    scrollSettingIntoView(settingEls[index].el);
+  }
+
+  function settingIndexById(id) {
+    for (var i = 0; i < settingsOptions.length; i++) {
+      if (settingsOptions[i].id === id) return i;
+    }
+    return -1;
+  }
+
+  function focusSettingById(id) {
+    var idx = settingIndexById(id);
+    if (idx < 0) return false;
+    focusSetting(idx);
+    return true;
   }
 
   function moveSettings(dir) {
@@ -829,16 +1209,541 @@
       focusSetting(settingsIndex - 1);
     } else if (dir === "down") {
       if (settingsIndex < settingEls.length - 1) focusSetting(settingsIndex + 1);
+    } else if (dir === "left" || dir === "right") {
+      if (!settingOptionsExists(settingsIndex)) return;
+      var opt = settingsOptions[settingsIndex];
+      if (dir === "left" && typeof opt.onLeft === "function") opt.onLeft();
+      else if (dir === "right" && typeof opt.onRight === "function") opt.onRight();
     }
   }
 
   function toggleCurrentSetting() {
     if (!settingOptionsExists(settingsIndex)) return;
-    settingsOptions[settingsIndex].toggle();
+    var opt = settingsOptions[settingsIndex];
+    if (typeof opt.action === "function") opt.action();
   }
 
   function settingOptionsExists(index) {
     return index >= 0 && index < settingsOptions.length;
+  }
+
+  function showSettingsToast(text, ms) {
+    if (!settingsMsg) return;
+    settingsMsg.textContent = text || "";
+    if (!text) {
+      hide(settingsMsg);
+      return;
+    }
+    show(settingsMsg);
+    clearTimeout(settingsMsgTimer);
+    settingsMsgTimer = setTimeout(function () { hide(settingsMsg); }, ms || 6000);
+  }
+
+  // ---------- Clave de TMDB: cuadro con input ----------
+
+  function setTmdbMsg(text) {
+    if (!tmdbMsg) return;
+    tmdbMsg.textContent = text || "";
+    if (text) show(tmdbMsg);
+    else hide(tmdbMsg);
+  }
+
+  function openTmdbDialog() {
+    if (!tmdbDialogEl) return;
+    tmdbBusy = false;
+    tmdbCheckToken++;
+    tmdbInput.value = "";
+    tmdbSave.classList.remove("focused");
+    tmdbSaveAnyway.classList.add("hidden");
+    tmdbSaveAnyway.classList.remove("focused");
+    tmdbCancel.classList.remove("focused");
+    setTmdbMsg("");
+    clearFocus();
+    screen = "tmdbDialog";
+    tmdbFocus = "input";
+    show(tmdbDialogEl);
+    tmdbInput.value = "";
+    tmdbInput.classList.add("focused");
+    try { tmdbInput.focus(); } catch (e) {}
+  }
+
+  function tmdbButtonKey(el) {
+    if (el === tmdbSave) return "save";
+    if (el === tmdbSaveAnyway) return "saveAnyway";
+    return "cancel";
+  }
+
+  function tmdbVisibleButtons() {
+    var arr = [tmdbSave];
+    if (!tmdbSaveAnyway.classList.contains("hidden")) arr.push(tmdbSaveAnyway);
+    arr.push(tmdbCancel);
+    return arr;
+  }
+
+  function focusTmdbInput() {
+    if (screen !== "tmdbDialog") return;
+    tmdbFocus = "input";
+    clearFocus();
+    tmdbInput.classList.add("focused");
+    try { tmdbInput.focus(); } catch (e) {}
+  }
+
+  function focusTmdbButton(keyOrIndex) {
+    var btns = tmdbVisibleButtons();
+    var el = null;
+    if (typeof keyOrIndex === "number") {
+      var idx = keyOrIndex;
+      if (idx < 0) idx = btns.length - 1;
+      if (idx >= btns.length) idx = 0;
+      el = btns[idx];
+    } else {
+      for (var i = 0; i < btns.length; i++) {
+        if (tmdbButtonKey(btns[i]) === keyOrIndex) {
+          el = btns[i];
+          break;
+        }
+      }
+    }
+    if (!el) return;
+    tmdbFocus = tmdbButtonKey(el);
+    clearFocus();
+    tmdbInput.classList.remove("focused");
+    el.classList.add("focused");
+    try { el.focus(); } catch (e) {}
+  }
+
+  function moveTmdbButton(dir) {
+    var btns = tmdbVisibleButtons();
+    var idx = 0;
+    for (var i = 0; i < btns.length; i++) {
+      if (tmdbButtonKey(btns[i]) === tmdbFocus) {
+        idx = i;
+        break;
+      }
+    }
+    if (dir === "right") idx = (idx + 1) % btns.length;
+    else idx = (idx - 1 + btns.length) % btns.length;
+    focusTmdbButton(idx);
+  }
+
+  function closeTmdbDialog() {
+    tmdbCheckToken++;
+    tmdbBusy = false;
+    tmdbInput.value = "";
+    hide(tmdbDialogEl);
+    setTmdbMsg("");
+    hide(tmdbSaveAnyway);
+    tmdbInput.classList.remove("focused");
+    tmdbSave.classList.remove("focused");
+    tmdbSaveAnyway.classList.remove("focused");
+    tmdbCancel.classList.remove("focused");
+    if (screen === "tmdbDialog") screen = "main";
+    clearFocus();
+    if (activeTab === "settings") {
+      mainFocus = "content";
+      if (!focusSettingById("tmdbKey")) focusMainContent();
+    }
+  }
+
+  function tmdbDialogOnOk() {
+    if (tmdbFocus === "save" || tmdbFocus === "input") {
+      submitTmdbKey(false);
+    } else if (tmdbFocus === "saveAnyway") {
+      submitTmdbKey(true);
+    } else if (tmdbFocus === "cancel") {
+      closeTmdbDialog();
+    }
+  }
+
+  function showTmdbNetworkError() {
+    setTmdbMsg("No se pudo comprobar la clave. Revisa la conexión.");
+    show(tmdbSaveAnyway);
+    focusTmdbButton("saveAnyway");
+  }
+
+  function persistTmdbKey(key) {
+    tmdbBusy = false;
+    tmdbCheckToken++;
+    var saved = safeSet(Tmdb.KEY_STORAGE, key);
+    if (!saved) {
+      setTmdbMsg("No se pudo guardar la clave en este dispositivo.");
+      focusTmdbInput();
+      return;
+    }
+    tmdbInput.value = "";
+    hide(tmdbDialogEl);
+    setTmdbMsg("");
+    hide(tmdbSaveAnyway);
+    tmdbInput.classList.remove("focused");
+    tmdbSave.classList.remove("focused");
+    tmdbSaveAnyway.classList.remove("focused");
+    tmdbCancel.classList.remove("focused");
+    screen = "main";
+    clearFocus();
+    reloadCatalogAfterKeyChange();
+    renderSettings("tmdbKey");
+    focusSettingById("tmdbKey");
+    showSettingsToast("Clave guardada ✓", 5000);
+  }
+
+  function submitTmdbKey(force) {
+    if (tmdbBusy) return;
+    var key = String(tmdbInput.value || "").replace(/\s+/g, "");
+    if (!key) {
+      setTmdbMsg("Escribe la clave de TMDB.");
+      hide(tmdbSaveAnyway);
+      focusTmdbInput();
+      return;
+    }
+    if (force) {
+      persistTmdbKey(key);
+      return;
+    }
+    tmdbBusy = true;
+    var token = ++tmdbCheckToken;
+    setTmdbMsg("Comprobando…");
+    hide(tmdbSaveAnyway);
+    var url = "https://api.themoviedb.org/3/configuration?api_key=" + encodeURIComponent(key);
+    Official.fetchWithTimeout(url, { method: "GET", cache: "no-store" }, 12000).then(function (resp) {
+      if (token !== tmdbCheckToken || screen !== "tmdbDialog") return;
+      var status = resp && typeof resp.status === "number" ? resp.status : 0;
+      if (status === 200) {
+        tmdbBusy = false;
+        persistTmdbKey(key);
+      } else if (status === 401) {
+        tmdbBusy = false;
+        setTmdbMsg("La clave de TMDB no es válida.");
+        hide(tmdbSaveAnyway);
+        focusTmdbInput();
+      } else {
+        tmdbBusy = false;
+        showTmdbNetworkError();
+      }
+    }, function () {
+      if (token !== tmdbCheckToken || screen !== "tmdbDialog") return;
+      tmdbBusy = false;
+      showTmdbNetworkError();
+    });
+  }
+
+  function clearTmdbKey() {
+    safeRemove(Tmdb.KEY_STORAGE);
+    invalidateCatalog();
+    if (activeTab === "home" || activeTab === "series" || activeTab === "movies") {
+      activateCatalogTab(activeTab);
+    }
+    renderSettings("tmdbKey");
+    focusSettingById("tmdbKey");
+    showSettingsToast("Clave borrada", 3000);
+  }
+
+  // ---------- Real-Debrid: flujo de código de dispositivo ----------
+
+  function showRdOverlay(codeData) {
+    rdUserCodeEl.textContent = String(codeData.user_code || "");
+    rdCodeStatus.textContent = "Esperando autorización…";
+    show(rdCodeEl);
+    screen = "rdCode";
+    clearFocus();
+    rdCodeCancel.classList.add("focused");
+    try { rdCodeCancel.focus(); } catch (e) {}
+  }
+
+  function finishRdFlow() {
+    if (rdFlow) {
+      rdFlow.cancelled = true;
+      if (rdFlow.timer) {
+        clearTimeout(rdFlow.timer);
+        rdFlow.timer = null;
+      }
+      rdFlow = null;
+    }
+    if (rdCodeEl) hide(rdCodeEl);
+    if (rdUserCodeEl) rdUserCodeEl.textContent = "";
+    if (rdCodeStatus) rdCodeStatus.textContent = "";
+    if (rdCodeCancel) rdCodeCancel.classList.remove("focused");
+    if (screen === "rdCode") screen = "main";
+    clearFocus();
+  }
+
+  function showRdExpired(flow) {
+    if (!flow || flow.cancelled || rdFlow !== flow) return;
+    flow.timer = null;
+    rdCodeStatus.textContent = "El código ha caducado. Vuelve a intentarlo.";
+  }
+
+  function completeRdConnect(flow, creds) {
+    var clientId = creds.client_id;
+    var clientSecret = creds.client_secret;
+    rdCodeStatus.textContent = "Conectando…";
+    Rd.exchangeDeviceCode(clientId, clientSecret, flow.deviceCode).then(function (tokens) {
+      if (flow.cancelled || rdFlow !== flow) return null;
+      return Rd.fetchUser(tokens.access_token).then(function (user) {
+        if (flow.cancelled || rdFlow !== flow) return;
+        var session = Rd.buildSession(clientId, clientSecret, tokens, user);
+        if (!Rd.saveSession(session)) {
+          rdCodeStatus.textContent = "No se pudo guardar la sesión de Real-Debrid.";
+          return;
+        }
+        syncDebridPrimaryStorage();
+        finishRdFlow();
+        renderSettings("rdStatus");
+        focusSettingById("rdStatus");
+        showSettingsToast("Conectado como " + (session.username || "usuario"), 5000);
+      });
+    }, function () {
+      if (flow.cancelled || rdFlow !== flow) return;
+      rdCodeStatus.textContent = "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.";
+    }).then(null, function () {
+      if (flow.cancelled || rdFlow !== flow) return;
+      rdCodeStatus.textContent = "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.";
+    });
+  }
+
+  function pollRdFlow(flow) {
+    if (!flow || flow.cancelled || rdFlow !== flow) return;
+    flow.timer = null;
+    if (Date.now() >= flow.deadline) {
+      showRdExpired(flow);
+      return;
+    }
+    Rd.checkDeviceCredentials(flow.deviceCode).then(function (res) {
+      if (flow.cancelled || rdFlow !== flow) return;
+      if (res && res.authorized && res.credentials) {
+        completeRdConnect(flow, res.credentials);
+        return;
+      }
+      if (Date.now() >= flow.deadline) {
+        showRdExpired(flow);
+        return;
+      }
+      var wait = Math.min(flow.interval, Math.max(500, flow.deadline - Date.now()));
+      flow.timer = setTimeout(function () { pollRdFlow(flow); }, wait);
+    }, function () {
+      if (flow.cancelled || rdFlow !== flow) return;
+      if (Date.now() >= flow.deadline) {
+        showRdExpired(flow);
+        return;
+      }
+      var wait = Math.min(flow.interval, Math.max(500, flow.deadline - Date.now()));
+      flow.timer = setTimeout(function () { pollRdFlow(flow); }, wait);
+    });
+  }
+
+  function startRdConnect() {
+    if (!Rd || rdFlow || adFlow) return;
+    var flow = {
+      cancelled: false,
+      timer: null,
+      deadline: 0,
+      interval: 5000,
+      deviceCode: ""
+    };
+    rdFlow = flow;
+    Official.startProxy().then(function (port) {
+      if (flow.cancelled || rdFlow !== flow) return;
+      if (!port) {
+        rdFlow = null;
+        showSettingsToast(RD_NO_SERVICE_TEXT, 7000);
+        return;
+      }
+      return Rd.requestDeviceCode().then(function (codeData) {
+        if (flow.cancelled || rdFlow !== flow) return;
+        if (!codeData || !codeData.device_code || !codeData.user_code) {
+          rdFlow = null;
+          showSettingsToast("No se pudo iniciar la conexión con Real-Debrid. Revisa la conexión.", 7000);
+          return;
+        }
+        flow.deviceCode = String(codeData.device_code);
+        var intervalSec = parseInt(codeData.interval, 10);
+        if (isNaN(intervalSec) || intervalSec < 1) intervalSec = 5;
+        flow.interval = intervalSec * 1000;
+        var expiresSec = parseInt(codeData.expires_in, 10);
+        if (isNaN(expiresSec) || expiresSec < 1) expiresSec = 600;
+        flow.deadline = Date.now() + expiresSec * 1000;
+        showRdOverlay(codeData);
+        flow.timer = setTimeout(function () { pollRdFlow(flow); }, flow.interval);
+      }, function (err) {
+        if (flow.cancelled || rdFlow !== flow) return;
+        rdFlow = null;
+        if (err && err.code === "no_service") showSettingsToast(RD_NO_SERVICE_TEXT, 7000);
+        else showSettingsToast("No se pudo iniciar la conexión con Real-Debrid. Revisa la conexión.", 7000);
+      });
+    }, function () {
+      if (flow.cancelled || rdFlow !== flow) return;
+      rdFlow = null;
+      showSettingsToast(RD_NO_SERVICE_TEXT, 7000);
+    });
+  }
+
+  function cancelRdFlow() {
+    finishRdFlow();
+    if (activeTab === "settings") {
+      mainFocus = "content";
+      if (!focusSettingById("rdConnect")) focusSettingById("rdStatus");
+    }
+  }
+
+  function disconnectRd() {
+    if (!Rd) return;
+    Rd.clearSession();
+    syncDebridPrimaryStorage();
+    renderSettings("rdStatus");
+    focusSettingById("rdStatus");
+    showSettingsToast("Real-Debrid desconectado.", 3000);
+  }
+
+  // ---------- AllDebrid: flujo de PIN ----------
+
+  function showAdOverlay(pinData) {
+    adUserCodeEl.textContent = String(pinData.pin || "");
+    adCodeStatus.textContent = "Esperando autorización…";
+    show(adCodeEl);
+    screen = "adCode";
+    clearFocus();
+    adCodeCancel.classList.add("focused");
+    try { adCodeCancel.focus(); } catch (e) {}
+  }
+
+  function finishAdFlow() {
+    if (adFlow) {
+      adFlow.cancelled = true;
+      if (adFlow.timer) {
+        clearTimeout(adFlow.timer);
+        adFlow.timer = null;
+      }
+      adFlow = null;
+    }
+    if (adCodeEl) hide(adCodeEl);
+    if (adUserCodeEl) adUserCodeEl.textContent = "";
+    if (adCodeStatus) adCodeStatus.textContent = "";
+    if (adCodeCancel) adCodeCancel.classList.remove("focused");
+    if (screen === "adCode") screen = "main";
+    clearFocus();
+  }
+
+  function showAdExpired(flow) {
+    if (!flow || flow.cancelled || adFlow !== flow) return;
+    flow.timer = null;
+    adCodeStatus.textContent = "El PIN ha caducado. Vuelve a intentarlo.";
+  }
+
+  function completeAdConnect(flow, apikey) {
+    adCodeStatus.textContent = "Conectando…";
+    Ad.fetchUser(apikey).then(function (user) {
+      if (flow.cancelled || adFlow !== flow) return;
+      var session = Ad.buildSession(apikey, user);
+      if (!Ad.saveSession(session)) {
+        adCodeStatus.textContent = "No se pudo guardar la sesión de AllDebrid.";
+        return;
+      }
+      syncDebridPrimaryStorage();
+      finishAdFlow();
+      renderSettings("adStatus");
+      focusSettingById("adStatus");
+      showSettingsToast("Conectado como " + (session.username || "usuario"), 5000);
+    }, function () {
+      if (flow.cancelled || adFlow !== flow) return;
+      adCodeStatus.textContent = "No se pudo completar la conexión con AllDebrid. Vuelve a intentarlo.";
+    }).then(null, function () {
+      if (flow.cancelled || adFlow !== flow) return;
+      adCodeStatus.textContent = "No se pudo completar la conexión con AllDebrid. Vuelve a intentarlo.";
+    });
+  }
+
+  function pollAdFlow(flow) {
+    if (!flow || flow.cancelled || adFlow !== flow) return;
+    flow.timer = null;
+    if (Date.now() >= flow.deadline) {
+      showAdExpired(flow);
+      return;
+    }
+    Ad.checkPin(flow.pin, flow.check).then(function (res) {
+      if (flow.cancelled || adFlow !== flow) return;
+      if (res && res.expired) {
+        showAdExpired(flow);
+        return;
+      }
+      if (res && res.activated && res.apikey) {
+        completeAdConnect(flow, res.apikey);
+        return;
+      }
+      if (Date.now() >= flow.deadline) {
+        showAdExpired(flow);
+        return;
+      }
+      flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
+    }, function () {
+      if (flow.cancelled || adFlow !== flow) return;
+      if (Date.now() >= flow.deadline) {
+        showAdExpired(flow);
+        return;
+      }
+      flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
+    });
+  }
+
+  function startAdConnect() {
+    if (!Ad || adFlow || rdFlow) return;
+    var flow = {
+      cancelled: false,
+      timer: null,
+      deadline: 0,
+      interval: 5000,
+      pin: "",
+      check: ""
+    };
+    adFlow = flow;
+    Official.startProxy().then(function (port) {
+      if (flow.cancelled || adFlow !== flow) return;
+      if (!port) {
+        adFlow = null;
+        showSettingsToast(AD_NO_SERVICE_TEXT, 7000);
+        return;
+      }
+      return Ad.requestPin().then(function (pinData) {
+        if (flow.cancelled || adFlow !== flow) return;
+        if (!pinData || !pinData.pin || !pinData.check) {
+          adFlow = null;
+          showSettingsToast("No se pudo iniciar la conexión con AllDebrid. Revisa la conexión.", 7000);
+          return;
+        }
+        flow.pin = String(pinData.pin);
+        flow.check = String(pinData.check);
+        flow.interval = 5000;
+        var expiresSec = parseInt(pinData.expires_in, 10);
+        if (isNaN(expiresSec) || expiresSec < 1) expiresSec = 600;
+        flow.deadline = Date.now() + expiresSec * 1000;
+        showAdOverlay(pinData);
+        flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
+      }, function (err) {
+        if (flow.cancelled || adFlow !== flow) return;
+        adFlow = null;
+        if (err && err.code === "no_service") showSettingsToast(AD_NO_SERVICE_TEXT, 7000);
+        else showSettingsToast("No se pudo iniciar la conexión con AllDebrid. Revisa la conexión.", 7000);
+      });
+    }, function () {
+      if (flow.cancelled || adFlow !== flow) return;
+      adFlow = null;
+      showSettingsToast(AD_NO_SERVICE_TEXT, 7000);
+    });
+  }
+
+  function cancelAdFlow() {
+    finishAdFlow();
+    if (activeTab === "settings") {
+      mainFocus = "content";
+      if (!focusSettingById("adConnect")) focusSettingById("adStatus");
+    }
+  }
+
+  function disconnectAd() {
+    if (!Ad) return;
+    Ad.clearSession();
+    syncDebridPrimaryStorage();
+    renderSettings("adStatus");
+    focusSettingById("adStatus");
+    showSettingsToast("AllDebrid desconectado.", 3000);
   }
 
   // ======================================================================
@@ -1551,7 +2456,13 @@
   // ======================================================================
 
   function onBack() {
-    if (screen === "player") {
+    if (screen === "tmdbDialog") {
+      closeTmdbDialog();
+    } else if (screen === "adCode") {
+      cancelAdFlow();
+    } else if (screen === "rdCode") {
+      cancelRdFlow();
+    } else if (screen === "player") {
       backFromPlayer();
     } else if (screen === "detail") {
       closeDetail();
@@ -1567,7 +2478,13 @@
   }
 
   function onOk() {
-    if (screen === "main") {
+    if (screen === "tmdbDialog") {
+      tmdbDialogOnOk();
+    } else if (screen === "adCode") {
+      cancelAdFlow();
+    } else if (screen === "rdCode") {
+      cancelRdFlow();
+    } else if (screen === "main") {
       if ((activeTab === "home" || activeTab === "series" || activeTab === "movies") &&
           catalogUiMode === "error" && catalogStatusAction) {
         catalogStatusAction();
@@ -1612,8 +2529,57 @@
   document.addEventListener("keydown", function (e) {
     var k = e.keyCode;
     var dir = k === 37 ? "left" : k === 39 ? "right" : k === 38 ? "up" : k === 40 ? "down" : null;
-    var isBack = k === 461 || k === 27 || k === 8;
     var isOk = k === 13;
+    if (screen === "tmdbDialog") {
+      var inputFocused = tmdbFocus === "input";
+      if (k === 8 && inputFocused) return;
+      var dlgBack = k === 461 || k === 27 || k === 8;
+      if (dlgBack) {
+        e.preventDefault();
+        closeTmdbDialog();
+        return;
+      }
+      if (isOk) {
+        e.preventDefault();
+        tmdbDialogOnOk();
+        return;
+      }
+      if (dir) {
+        if (inputFocused) {
+          if (dir === "left" || dir === "right") return;
+          e.preventDefault();
+          if (dir === "down") focusTmdbButton(0);
+          else if (dir === "up") focusTmdbButton(tmdbVisibleButtons().length - 1);
+          return;
+        }
+        e.preventDefault();
+        if (dir === "left" || dir === "right") moveTmdbButton(dir);
+        else if (dir === "up") focusTmdbInput();
+        return;
+      }
+      return;
+    }
+    if (screen === "rdCode") {
+      var rdBack = k === 461 || k === 27 || k === 8;
+      if (rdBack || isOk) {
+        e.preventDefault();
+        cancelRdFlow();
+        return;
+      }
+      if (dir) e.preventDefault();
+      return;
+    }
+    if (screen === "adCode") {
+      var adBack = k === 461 || k === 27 || k === 8;
+      if (adBack || isOk) {
+        e.preventDefault();
+        cancelAdFlow();
+        return;
+      }
+      if (dir) e.preventDefault();
+      return;
+    }
+    var isBack = k === 461 || k === 27 || k === 8;
     if (!dir && !isBack && !isOk) return;
     e.preventDefault();
     if (isBack) { onBack(); return; }
@@ -1669,7 +2635,8 @@
     var idx = parseInt(item.getAttribute("data-index"), 10);
     if (!settingOptionsExists(idx)) return;
     focusSetting(idx);
-    settingsOptions[idx].toggle();
+    var opt = settingsOptions[idx];
+    if (typeof opt.action === "function") opt.action();
   });
 
   detailSources.addEventListener("click", function () {
@@ -1699,11 +2666,38 @@
   exitNo.addEventListener("click", function () { if (screen === "exit") cancelExit(); });
   exitYes.addEventListener("click", function () { if (screen === "exit") quit(); });
 
+  tmdbInput.addEventListener("click", function () {
+    if (screen === "tmdbDialog") focusTmdbInput();
+  });
+  tmdbInput.addEventListener("focus", function () {
+    if (screen === "tmdbDialog") tmdbFocus = "input";
+  });
+  tmdbSave.addEventListener("click", function () {
+    if (screen !== "tmdbDialog") return;
+    focusTmdbButton("save");
+    submitTmdbKey(false);
+  });
+  tmdbSaveAnyway.addEventListener("click", function () {
+    if (screen !== "tmdbDialog") return;
+    focusTmdbButton("saveAnyway");
+    submitTmdbKey(true);
+  });
+  tmdbCancel.addEventListener("click", function () {
+    if (screen === "tmdbDialog") closeTmdbDialog();
+  });
+  rdCodeCancel.addEventListener("click", function () {
+    if (screen === "rdCode") cancelRdFlow();
+  });
+  adCodeCancel.addEventListener("click", function () {
+    if (screen === "adCode") cancelAdFlow();
+  });
+
   // ======================================================================
   //  Arranque
   // ======================================================================
 
   stateShowAll = safeGet(KEY_SHOW_ALL) === "1";
+  sourceLang = loadSourceLang();
   renderSettings();
 
   var cachedText = safeGet(KEY_JSON);

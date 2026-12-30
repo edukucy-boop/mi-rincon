@@ -52,6 +52,9 @@ main { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; position: rela
 /* ---------- Ajustes ---------- */
 #settingsView { overflow: auto; padding: 12px 80px 20px; }
 .settingsList { padding-bottom: 10px; }
+.settingSection { font-size: 26px; font-weight: 700; letter-spacing: 2px; color: #e0202a; margin: 26px 0 12px;
+  padding: 0 4px; text-transform: uppercase; }
+.settingSection:first-child { margin-top: 6px; }
 .setting { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between;
   max-width: 1500px; background: #1a1a1d; border: 4px solid transparent; border-radius: 16px; padding: 28px 36px; margin-bottom: 20px;
   outline: none; cursor: pointer; -webkit-transition: -webkit-transform .12s; transition: transform .12s; }
@@ -61,6 +64,10 @@ main { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; position: rela
 .settingTitle { font-size: 34px; font-weight: 600; }
 .settingDesc { font-size: 24px; color: #a8a8a8; margin-top: 8px; }
 .settingValue { -webkit-flex: 0 0 auto; flex: 0 0 auto; font-size: 30px; font-weight: 700; color: #e6e6e6; }
+.toast { position: absolute; left: 50%; bottom: 78px; -webkit-transform: translateX(-50%); transform: translateX(-50%);
+  z-index: 9; max-width: 1500px; text-align: center; font-size: 28px; font-weight: 600; color: #ffffff;
+  background: rgba(26,26,29,.97); border: 3px solid #e0202a; border-radius: 14px; padding: 16px 34px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.65); }
 
 /* ---------- Catálogo TMDB ---------- */
 .catalogRows { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden; padding-top: 10px; }
@@ -179,5 +186,19 @@ main { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; position: rela
 .buttons { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; margin-top: 20px; }
 .btn { font-size: 32px; padding: 16px 48px; margin: 0 16px; border-radius: 12px; border: 4px solid transparent; background: #2a2a2e; color: #fff; outline: none; cursor: pointer; }
 .btn.focused { border-color: #e0202a; background: #3a3a40; }
+
+/* ---------- Cuadros de Ajustes (clave TMDB y código Real-Debrid) ---------- */
+#tmdbDialog, #rdCode, #adCode { z-index: 8; }
+.tmdbDialogBox { width: 1200px; max-width: 92%; padding: 44px 64px; }
+.dialogTitle { font-size: 42px; font-weight: 700; margin-bottom: 12px; }
+.dialogDesc { font-size: 26px; color: #b8b8b8; margin-bottom: 22px; }
+.settingInput { width: 100%; font-family: inherit; font-size: 34px; padding: 18px 22px; border-radius: 12px;
+  border: 4px solid #444; background: #0f0f12; color: #ffffff; outline: none; }
+.settingInput.focused { border-color: #e0202a; box-shadow: 0 0 0 4px rgba(224,32,42,.35); }
+.dialogMsg { font-size: 28px; line-height: 1.3; margin-top: 20px; color: #ffe08a; min-height: 34px; }
+.rdCodeBox { max-width: 90%; padding: 50px 80px; text-align: center; }
+.rdCodeTitle { font-size: 40px; font-weight: 600; line-height: 1.3; max-width: 1400px; }
+.rdUserCode { display: inline-block; font-size: 96px; font-weight: 800; letter-spacing: 10px; margin: 34px 0 18px;
+  color: #ffffff; background: #0f0f12; border: 3px solid #e0202a; border-radius: 18px; padding: 18px 52px 18px 62px; }
 
 footer { -webkit-flex: 0 0 auto; flex: 0 0 auto; background: #0a0a0a; padding: 8px 80px 24px; font-size: 23px; color: #8a8a8a; }

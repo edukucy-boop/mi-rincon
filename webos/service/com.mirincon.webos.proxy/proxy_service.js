@@ -16,6 +16,13 @@ var UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, l
 var DEFAULT_REFERER = "https://www.mediasetinfinity.es/";
 var MAX_PLAYLIST_BYTES = 5 * 1024 * 1024;
 var MAX_ERROR_BYTES = 64 * 1024;
+var RD_ALLOWED_HOST = "api.real-debrid.com";
+var RD_ALLOWED_HOSTS = {
+  "api.real-debrid.com": true,
+  "api.alldebrid.com": true
+};
+var MAX_RD_BODY_BYTES = 64 * 1024;
+var RD_TIMEOUT_MS = 25000;
 
 var service = new Service(SERVICE_NAME);
 
@@ -138,6 +145,187 @@ function sendText(res, status, text) {
     res.writeHead(status, headers);
     res.end(body);
   } catch (e) {}
+}
+
+// ---------- Proxy para servicios debrid (/rd y alias /ad) ----------
+// Solo admite https://api.real-debrid.com y https://api.alldebrid.com (host exacto)
+// para evitar que el proxy sirva como intermediario hacia cualquier otro destino.
+// No registra URL, cabeceras ni cuerpos (pueden contener tokens o códigos de dispositivo).
+
+function rdCorsHeaders(extra) {
+  var headers = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Expose-Headers": "Content-Type, Content-Length",
+    "Cache-Control": "no-store"
+  };
+  if (extra) {
+    for (var k in extra) {
+      if (Object.prototype.hasOwnProperty.call(extra, k)) headers[k] = extra[k];
+    }
+  }
+  return headers;
+}
+
+function sendRdText(res, status, text) {
+  var body = Buffer.from ? Buffer.from(String(text || ""), "utf8") : new Buffer(String(text || ""), "utf8");
+  var headers = rdCorsHeaders({
+    "Content-Type": "text/plain; charset=utf-8",
+    "Content-Length": body.length
+  });
+  try {
+    res.writeHead(status, headers);
+    res.end(body);
+  } catch (e) {}
+}
+
+function isRdUrlAllowed(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  var parsed;
+  try {
+    parsed = urlMod.parse(rawUrl);
+  } catch (e) {
+    return false;
+  }
+  if (!parsed || parsed.protocol !== "https:") return false;
+  if (parsed.auth) return false;
+  // host incluye el puerto si se indicó; se exige exactamente el dominio, sin puerto.
+  var host = String(parsed.host || "").toLowerCase();
+  var hostname = String(parsed.hostname || "").toLowerCase();
+  if (host !== hostname) return false;
+  if (RD_ALLOWED_HOSTS[hostname] !== true) return false;
+  return true;
+}
+
+function rdServiceName(hostname) {
+  if (String(hostname || "").toLowerCase() === "api.alldebrid.com") return "AllDebrid";
+  return "Real-Debrid";
+}
+
+function handleRdRequest(req, res, parsedReq) {
+  if (req.method === "OPTIONS") {
+    try {
+      res.writeHead(204, rdCorsHeaders({}));
+      res.end();
+    } catch (e) {}
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "POST") {
+    sendRdText(res, 405, "Método no permitido");
+    return;
+  }
+  var target = parsedReq && parsedReq.query ? parsedReq.query.u : null;
+  if (!target || typeof target !== "string") {
+    sendRdText(res, 400, "Falta la URL (u)");
+    return;
+  }
+  if (!isRdUrlAllowed(target)) {
+    sendRdText(res, 403, "URL no permitida");
+    return;
+  }
+  var targetParsed = urlMod.parse(target);
+  var targetHost = String(targetParsed.hostname || "").toLowerCase();
+  var serviceLabel = rdServiceName(targetHost);
+
+  function forward(body) {
+    var headers = {
+      "User-Agent": UA,
+      "Accept": "application/json"
+    };
+    if (req.headers) {
+      if (req.headers.authorization) {
+        headers["Authorization"] = String(req.headers.authorization).replace(/[\r\n]/g, "");
+      }
+      if (req.headers["content-type"]) {
+        headers["Content-Type"] = String(req.headers["content-type"]).replace(/[\r\n]/g, "");
+      }
+    }
+    if (body && body.length) headers["Content-Length"] = body.length;
+    else if (req.method === "POST") headers["Content-Length"] = 0;
+
+    var settled = false;
+    function fail(status, msg) {
+      if (settled) return;
+      settled = true;
+      sendRdText(res, status, msg);
+    }
+
+    var upReq;
+    try {
+      upReq = https.request({
+        protocol: "https:",
+        hostname: targetHost,
+        port: 443,
+        path: targetParsed.path || "/",
+        method: req.method,
+        headers: headers
+      }, function (upRes) {
+        if (settled) {
+          try { upRes.resume(); } catch (e) {}
+          return;
+        }
+        settled = true;
+        var status = upRes.statusCode || 0;
+        var outHeaders = rdCorsHeaders({});
+        outHeaders["Content-Type"] = String(upRes.headers["content-type"] || "application/json; charset=utf-8");
+        if (upRes.headers["content-length"]) {
+          outHeaders["Content-Length"] = upRes.headers["content-length"];
+        }
+        try {
+          res.writeHead(status, outHeaders);
+        } catch (e2) {}
+        upRes.on("error", function () {
+          try { res.end(); } catch (e3) {}
+        });
+        upRes.pipe(res);
+      });
+    } catch (e4) {
+      fail(502, "No se pudo conectar con " + serviceLabel);
+      return;
+    }
+
+    upReq.on("error", function () {
+      fail(502, "No se pudo conectar con " + serviceLabel);
+    });
+    upReq.setTimeout(RD_TIMEOUT_MS, function () {
+      try { upReq.abort(); } catch (e5) {}
+      fail(504, "Tiempo de espera agotado");
+    });
+    try {
+      upReq.end(body && body.length ? body : undefined);
+    } catch (e6) {
+      fail(502, "No se pudo conectar con " + serviceLabel);
+    }
+  }
+
+  if (req.method === "POST") {
+    var chunks = [];
+    var total = 0;
+    var tooBig = false;
+    req.on("data", function (chunk) {
+      if (tooBig) return;
+      total += chunk.length;
+      if (total > MAX_RD_BODY_BYTES) {
+        tooBig = true;
+        chunks = [];
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", function () {
+      if (tooBig) {
+        sendRdText(res, 413, "Cuerpo demasiado grande");
+        return;
+      }
+      forward(Buffer.concat(chunks));
+    });
+    req.on("error", function () {
+      sendRdText(res, 400, "Petición no válida");
+    });
+  } else {
+    forward(null);
+  }
 }
 
 function handleProxyGet(req, res, targetUrl, referer, redirectsLeft) {
@@ -292,6 +480,17 @@ function handleProxyGet(req, res, targetUrl, referer, redirectsLeft) {
 }
 
 function handleRequest(req, res) {
+  var parsedReq;
+  try {
+    parsedReq = urlMod.parse(req.url, true);
+  } catch (e) {
+    sendText(res, 400, "Petición no válida");
+    return;
+  }
+  if (parsedReq.pathname === "/rd" || parsedReq.pathname === "/ad") {
+    handleRdRequest(req, res, parsedReq);
+    return;
+  }
   if (req.method === "OPTIONS") {
     try {
       res.writeHead(204, baseHeaders({}));
@@ -301,13 +500,6 @@ function handleRequest(req, res) {
   }
   if (req.method !== "GET" && req.method !== "HEAD") {
     sendText(res, 405, "Método no permitido");
-    return;
-  }
-  var parsedReq;
-  try {
-    parsedReq = urlMod.parse(req.url, true);
-  } catch (e) {
-    sendText(res, 400, "Petición no válida");
     return;
   }
   if (parsedReq.pathname !== "/p") {
@@ -394,6 +586,10 @@ module.exports = {
   proxyUrlFor: proxyUrlFor,
   resolveAllowed: resolveAllowed,
   isUrlAllowed: isUrlAllowed,
+  handleRequest: handleRequest,
+  isRdUrlAllowed: isRdUrlAllowed,
+  RD_ALLOWED_HOST: RD_ALLOWED_HOST,
+  RD_ALLOWED_HOSTS: RD_ALLOWED_HOSTS,
   _internal: function () {
     return {
       allowedHosts: allowedHosts,

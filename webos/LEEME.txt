@@ -1,4 +1,4 @@
-Mi Rincón para LG webOS — versión 1.2.0
+Mi Rincón para LG webOS — versión 1.3.0
 =======================================
 
 Qué es
@@ -14,10 +14,75 @@ barra superior con pestañas Inicio | Series | Películas | TDT | Ajustes.
   «¿Salir de Mi Rincón?». Atrás desde la ficha de detalle vuelve a la fila y tarjeta desde
   la que se abrió, conservando la posición.
 
+Fase 3 — Ajustes completos
+--------------------------
+La pestaña Ajustes muestra títulos de sección visibles (CATÁLOGO, SERVICIOS,
+IDIOMA Y FUENTES y TDT). Se recorren las opciones con Arriba/Abajo y se actúa con OK;
+Izquierda/Derecha también cambia el idioma de fuentes.
+
+- CATÁLOGO — «Clave de TMDB»: muestra «Sin configurar» o
+  «Configurada (termina en XXXX)» (solo los 4 últimos caracteres). OK abre un cuadro con
+  un <input type="text"> (se enfoca con focus() para que la tele LG muestre el teclado en
+  pantalla), botones «Guardar» y «Cancelar», y Enter también guarda. Al guardar se quitan
+  los espacios y se comprueba la clave con
+  https://api.themoviedb.org/3/configuration?api_key=CLAVE: si responde 200 se guarda en
+  localStorage «mirincon_tmdb_key», se muestra «Clave guardada ✓» y se recarga el catálogo;
+  si responde 401 se muestra «La clave de TMDB no es válida.» sin guardarla; si falla la
+  red se muestra «No se pudo comprobar la clave. Revisa la conexión.» y aparece el botón
+  «Guardar sin comprobar». La opción «Borrar clave de TMDB» solo se ve si hay clave. La
+  clave completa nunca se muestra en pantalla ni en consola, y no hay ninguna en el código.
+- SERVICIOS — «Real-Debrid»: muestra «Sin conectar» o «Conectado como <usuario>».
+  «Conectar Real-Debrid» inicia el flujo oficial de código de dispositivo con el client_id
+  público X245A4XAIBGVM: pide el código, lo muestra en pantalla grande con la dirección
+  https://real-debrid.com/device, sondea las credenciales, canjea el código por los tokens,
+  consulta el usuario y guarda en localStorage «mirincon_rd» un JSON con client_id,
+  client_secret, access_token, refresh_token, expires_at y username (además de type y
+  expiration para mostrar la fecha de caducidad si es premium). Si el código caduca
+  muestra «El código ha caducado. Vuelve a intentarlo.»; Cancelar o Atrás detiene el
+  sondeo. «Desconectar Real-Debrid» borra «mirincon_rd». La renovación del token de acceso
+  está en js/rd.js (getValidToken), reutilizable en la fase 4.
+- SERVICIOS — «AllDebrid»: muestra «Sin conectar» o «Conectado como <usuario>» (y
+  «Premium hasta <fecha>» si la cuenta es premium). «Conectar AllDebrid» inicia el flujo
+  oficial de PIN: pide el PIN a https://api.alldebrid.com/v4.1/pin/get?agent=mirincon, lo
+  muestra en pantalla grande con la dirección https://alldebrid.com/pin y el estado
+  «Esperando autorización…», y sondea cada 5 segundos
+  https://api.alldebrid.com/v4/pin/check (POST con pin y check en
+  application/x-www-form-urlencoded). Si el PIN caduca (PIN_EXPIRED) muestra «El PIN ha
+  caducado. Vuelve a intentarlo.»; si se activa, consulta https://api.alldebrid.com/v4/user
+  con Authorization: Bearer <apikey> y guarda en localStorage «mirincon_alldebrid» un JSON
+  con { apikey, username, isPremium, premiumUntil }. Cancelar o Atrás cierra el cuadro y
+  detiene el sondeo. «Desconectar AllDebrid» solo se ve si está conectado y borra
+  «mirincon_alldebrid». js/alldebrid.js expone MiRinconAllDebrid.getApiKey() (también
+  getStoredApiKey) para reutilizar la clave en la fase 4.
+- SERVICIOS — «Servicio debrid principal»: aparece cuando están conectados Real-Debrid y
+  AllDebrid; permite alternar cuál se usa primero (el otro queda como respaldo) y guarda
+  realdebrid | alldebrid en localStorage «mirincon_debrid_primary». Si solo hay uno
+  conectado, ese es el principal. Texto de ayuda: «Se usa primero para reproducir. Si falla
+  y el otro servicio está conectado, se prueba con él.».
+- El proxy local service/com.mirincon.webos.proxy incorpora la ruta /rd?u=<url> (con alias
+  /ad) para Real-Debrid y AllDebrid, porque sus API no envían cabeceras CORS. Solo admite
+  URLs https cuyo host sea exactamente api.real-debrid.com o api.alldebrid.com, admite GET,
+  POST y OPTIONS, reenvía el cuerpo y las cabeceras Authorization y Content-Type, devuelve
+  el código de estado con Access-Control-Allow-Origin: * y no registra tokens ni
+  parámetros. La ruta /p de Mediaset se mantiene igual. Sin el servicio (por ejemplo en
+  Chrome del PC) se muestra «Real-Debrid necesita el servicio interno de la app, disponible
+  en la tele LG.» o el aviso equivalente de AllDebrid.
+- IDIOMA Y FUENTES — «Idioma al buscar fuentes»: tres valores que se recorren con OK o
+  Izquierda/Derecha: «Calidad, luego castellano», «Castellano, luego calidad» (por
+  defecto) y «Solo castellano». Se guarda en localStorage «mirincon_source_lang» con los
+  valores quality | spanish | spanish_only y se muestra «Guardado ✓» al cambiar. Texto de
+  ayuda: «Elige qué enlaces se priorizan o filtran al pulsar «Fuentes» o «Reproducir» en
+  una película o serie.».
+- TDT — «Mostrar todos los canales de la TDT» se conserva igual (texto y persistencia en
+  mirincon_tdt_show_all).
+- Atrás cierra primero el cuadro de la clave, la pantalla del código de Real-Debrid o el
+  cuadro del PIN de AllDebrid; si no hay ningún cuadro abierto, desde Ajustes vuelve a
+  Inicio como antes.
+
 Fase 2 — Catálogo TMDB, pestañas y ficha de detalle
 ---------------------------------------------------
-- La clave de TMDB se lee de localStorage con la clave «mirincon_tmdb_key» (el formulario
-  para escribirla llega en la fase 3). No hay ninguna clave incluida en el código.
+- La clave de TMDB se lee de localStorage con la clave «mirincon_tmdb_key» (se escribe
+  desde Ajustes en la fase 3). No hay ninguna clave incluida en el código.
 - Sin clave, Inicio, Series y Películas muestran el aviso de que hace falta añadir la clave
   gratuita de TMDB en Ajustes, con un botón «Ir a la TDT». La TDT funciona sin clave.
 - Si TMDB responde 401 se muestra «La clave de TMDB no es válida. Revísala en Ajustes.».
@@ -84,10 +149,13 @@ Archivos
 - app/ : código fuente de la app web (index.html, css, js, iconos, appinfo.json, tdt_tv.json).
   - js/tdt.js: análisis de tdt_tv.json, filas y vista curada.
   - js/tmdb.js: catálogo TMDB (filas, deduplicado de plataformas, detalle y episodios).
+  - js/rd.js: cliente de Real-Debrid (código de dispositivo, sesión, renovación de token).
+  - js/alldebrid.js: cliente de AllDebrid (PIN, sesión y getApiKey reutilizable).
   - js/official.js: resolución de Atresmedia/Mediaset y puente con el servicio de webOS.
   - js/tdt_fallback.js: copia de tdt_tv.json embebida para arrancar desde file://.
   - js/hls.min.js: hls.js (Apache-2.0, ver LICENSE-hls.js.txt).
-- service/com.mirincon.webos.proxy/ : servicio local Node (webos-service) para Mediaset.
+- service/com.mirincon.webos.proxy/ : servicio local Node (webos-service) para Mediaset
+  (/p), Real-Debrid y AllDebrid (/rd, alias /ad).
 - empaquetar.ps1 : empaqueta app + service.
 
 Cómo empaquetar
@@ -114,7 +182,7 @@ Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Develo
 4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
       ares-novacom --device lgtele --getkey
 5. Instala y abre la app (cambia el nombre del IPK por el generado):
-      ares-install --device lgtele "com.mirincon.webos_1.2.0_all.ipk"
+      ares-install --device lgtele "com.mirincon.webos_1.3.0_all.ipk"
       ares-launch --device lgtele com.mirincon.webos
 
 Importante: el Modo Desarrollador caduca
