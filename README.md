@@ -21,6 +21,17 @@
   <img src="docs/screenshot-home.jpg" alt="Captura de Mi Rincón en Fire TV" width="820" />
 </p>
 
+## ¿Qué archivo descargo?
+
+Los archivos están en [la última versión publicada](https://github.com/edukucy-boop/mi-rincon/releases/latest).
+
+| Dispositivo | Archivo | Cómo se actualiza |
+| --- | --- | --- |
+| Fire TV / Android TV | **.apk** (`MiRincon-FireTV-AndroidTV-v….apk`) | Desde la propia app, en Ajustes |
+| Tele LG con webOS | **.ipk** (`MiRincon-LG-webOS-v….ipk`) | A mano, instalando el nuevo IPK con Developer Mode |
+
+Para instalar la versión de LG (primera versión mínima: Inicio y TDT), sigue las instrucciones de [webos/LEEME.txt](webos/LEEME.txt). Ambas versiones se distribuyen bajo la licencia GPL-3.0.
+
 ## ¿Qué es Mi Rincón?
 
 **Mi Rincón** es una aplicación gratuita y de código abierto para **Android TV** y **Amazon Fire TV** (basada en [grodri99/bambi](https://github.com/grodri99/bambi)) diseñada para reunir en una sola interfaz rápida, limpia y pensada para el mando a distancia todo lo que ves a diario: **películas, series, catálogos por plataforma y canales de la TDT en abierto**.
@@ -55,8 +66,8 @@ Está especialmente pulida para usuarios en **España** y para dispositivos con 
 
 ## Cómo funciona paso a paso
 
-1. **Descarga el APK:** entra en la sección de [Releases](https://github.com/edukucy-boop/mi-rincon/releases/latest) y descarga `MiRincon-v1.0.9.apk`.
-2. **Instálalo en tu tele o Fire TV:** puedes instalarlo mediante *Downloader*, *Send Files to TV* o por ADB (`adb install -r MiRincon-v1.0.9.apk`).
+1. **Descarga el APK:** entra en la sección de [Releases](https://github.com/edukucy-boop/mi-rincon/releases/latest) y descarga el archivo **.apk** `MiRincon-FireTV-AndroidTV-v….apk` (el nombre incluye la versión).
+2. **Instálalo en tu tele o Fire TV:** puedes instalarlo mediante *Downloader*, *Send Files to TV* o por ADB (`adb install -r MiRincon-FireTV-AndroidTV-v1.0.11.apk`).
 3. **Añade tus claves en Ajustes:**
    - Tu clave gratuita de **TMDB** para cargar fichas, carátulas y disponibilidad en España.
    - Tu proveedor de reproducción (**Real-Debrid** / **AllDebrid**) y tus addons (como **Torrentio**) si quieres reproducir fuentes bajo demanda.

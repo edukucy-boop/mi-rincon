@@ -1,0 +1,48 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; color: #f2f2f2;
+  font-family: "LG Smart UI", "Segoe UI", Roboto, Arial, sans-serif; }
+.hidden { display: none !important; }
+
+#home { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+header { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 36px 80px 10px; }
+header .logo { width: 110px; height: 110px; border-radius: 22px; margin-right: 28px; }
+h1 { font-size: 60px; font-weight: 700; letter-spacing: 1px; }
+.sub { font-size: 28px; color: #b0b0b0; margin-top: 4px; }
+
+main { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; position: relative; padding: 10px 0 0; }
+.row { margin-bottom: 18px; }
+.row h2 { font-size: 30px; font-weight: 600; padding: 0 80px 10px; color: #e6e6e6; }
+.row .strip { display: -webkit-flex; display: flex; overflow: hidden; padding: 12px 80px 16px; }
+.card { -webkit-flex: 0 0 auto; flex: 0 0 auto; width: 250px; height: 170px; margin-right: 24px; border-radius: 16px;
+  background: #1a1a1d; border: 4px solid transparent; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+  -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; position: relative;
+  -webkit-transition: -webkit-transform .12s; transition: transform .12s; outline: none; }
+.card .pic { width: 96px; height: 96px; border-radius: 12px; background: #2a2a2e center/contain no-repeat; display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center; overflow: hidden; }
+.card .pic img { max-width: 100%; max-height: 100%; }
+.card .ini { font-size: 34px; font-weight: 700; color: #ddd; }
+.card .name { font-size: 24px; margin-top: 10px; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.card.focused { border-color: #e0202a; -webkit-transform: scale(1.08); transform: scale(1.08); background: #26262b;
+  box-shadow: 0 0 0 4px rgba(224,32,42,.35), 0 10px 30px rgba(0,0,0,.6); }
+footer { -webkit-flex: 0 0 auto; flex: 0 0 auto; background: #0a0a0a; padding: 8px 80px 26px; font-size: 24px; color: #8a8a8a; }
+
+#player { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; }
+#video { width: 100%; height: 100%; background: #000; }
+.osd { position: absolute; top: 40px; left: 60px; font-size: 40px; font-weight: 600; padding: 12px 28px; border-radius: 12px;
+  background: rgba(0,0,0,.6); -webkit-transition: opacity .6s; transition: opacity .6s; }
+.osd.fade { opacity: 0; }
+
+.overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.78); display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
+  text-align: center; z-index: 5; }
+#loading p { font-size: 34px; margin-top: 26px; }
+.spinner { width: 80px; height: 80px; border: 8px solid #333; border-top-color: #e0202a; border-radius: 50%; -webkit-animation: spin 1s linear infinite; animation: spin 1s linear infinite; }
+@-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.errTitle { font-size: 48px; font-weight: 700; margin-bottom: 18px; }
+#errorText { font-size: 30px; color: #ccc; max-width: 1200px; }
+.hint { font-size: 28px; color: #999; margin-top: 30px; }
+.dialog { background: #18181b; border: 2px solid #333; border-radius: 22px; padding: 50px 80px; }
+.buttons { display: -webkit-flex; display: flex; -webkit-justify-content: center; justify-content: center; margin-top: 20px; }
+.btn { font-size: 32px; padding: 16px 48px; margin: 0 16px; border-radius: 12px; border: 4px solid transparent; background: #2a2a2e; color: #fff; outline: none; }
+.btn.focused { border-color: #e0202a; background: #3a3a40; }

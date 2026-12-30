@@ -210,6 +210,9 @@
     <string name="settings_what_s_new">Novedades</string>
     <string name="settings_updates">Actualizaciones</string>
     <string name="settings_the_testing_app_doesn_t_self_update">La app de pruebas no se actualiza sola: se instala desde el ordenador.</string>
+    <string name="settings_check_android_updates">Buscar actualización (Fire TV / Android TV)</string>
+    <string name="settings_android_updates_description">Esta actualización instala el APK de Mi Rincón para Fire TV y Android TV. No es para teles LG con webOS.</string>
+    <string name="update_new_android_version">Nueva versión %1$s para Fire TV / Android TV</string>
     <string name="settings_check_for_updates">Buscar actualizaciones</string>
     <string name="settings_bambi_checks_for_new_versions_when_it">Mi Rincón mira sola si hay versión nueva al abrirse. OK para mirar ahora.</string>
     <string name="settings_mirincon_checks_for_new_versions_when_it">Mi Rincón mira sola si hay versión nueva al abrirse. OK para mirar ahora.</string>

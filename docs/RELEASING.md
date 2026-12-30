@@ -6,8 +6,11 @@
 2. Compila el APK público **sin claves**: crea en la raíz un archivo `.public_build` con el contenido `1` (está en
    `.gitignore`) y compila la release. Así no lleva ni las claves iniciales ni el secreto de Trakt, aunque estén en
    `local.properties`. Después pon `0` en `.public_build` para volver a las compilaciones de casa.
-3. Crea el Release `vX.Y.Z` en GitHub y adjunta ese APK. El actualizador de la app busca `MiRincon.apk` y, si no lo
+3. Crea el Release `vX.Y.Z` en GitHub y adjunta ese APK con el nombre `MiRincon-FireTV-AndroidTV-vX.Y.Z.apk` (un solo .apk). El actualizador de la app busca `MiRincon.apk` y, si no lo
    encuentra, cualquier `.apk` del Release.
+
+   La versión para teles LG siempre debe seguir disponible en la última Release: sube también su archivo
+   `MiRincon-LG-webOS-v….ipk` y añade a las notas una sección «Descargas» que distinga APK e IPK.
 
 ## Workflow automático (opcional, solo a mano)
 

@@ -1,0 +1,57 @@
+Mi Rincón para LG webOS — versión 1.0.0 (MVP)
+================================================
+
+Qué es
+------
+Primera versión de Mi Rincón para televisores LG webOS. Muestra la pantalla de Inicio
+con los canales de TDT que tienen emisión directa (m3u8, sin DRM) sacados de la misma
+lista tdt_tv.json que usa Mi Rincón en Android TV, y los reproduce.
+
+- Mando: flechas para moverse, OK para ver un canal.
+- Atrás en el reproductor: vuelve a Inicio.
+- Atrás en Inicio: pregunta «¿Salir de Mi Rincón?».
+- Si un canal falla, sale un aviso en castellano y con OK o Atrás se vuelve a Inicio.
+
+Antena 3, Cuatro, Telecinco y laSexta NO aparecen: en la lista de TDTChannels no tienen
+enlace m3u8 directo (necesitan su web o app oficial).
+
+Archivos
+--------
+- MiRincon-LG-webOS-v1.0.0.ipk : la app para teles LG con webOS. Se descarga en
+  https://github.com/edukucy-boop/mi-rincon/releases/latest
+  No se actualiza con el botón de Ajustes de la app de Fire TV / Android TV:
+  hay que instalar manualmente el nuevo IPK.
+- app/ : código fuente (index.html, css, js, iconos, appinfo.json).
+
+Para volver a empaquetar, desde esta carpeta con la CLI oficial de webOS instalada:
+      ares-package app -o .
+
+Cómo instalarla en una tele LG de verdad
+----------------------------------------
+Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Developer.
+
+1. En la tele LG: abre la LG Content Store, busca "Developer Mode", instálala,
+   inicia sesión con la cuenta de LG Developer y pon "Dev Mode Status" en ON.
+   La tele se reinicia. Anota la IP que muestra la app y activa "Key Server".
+2. En el PC (con Node.js instalado):
+      npm install -g @webos-tools/cli
+3. Da de alta la tele (cambia la IP por la de la tele):
+      ares-setup-device
+   Elige "add", nombre "lgtele", IP de la tele, puerto 9922, usuario "prisoner".
+4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
+      ares-novacom --device lgtele --getkey
+5. Instala y abre la app:
+      ares-install --device lgtele "MiRincon-LG-webOS-v1.0.0.ipk"
+      ares-launch --device lgtele com.mirincon.webos
+
+Importante: el Modo Desarrollador caduca
+---------------------------------------
+La sesión de Developer Mode tiene un tiempo limitado (se ve en "Remain Session" dentro
+de la app). Hay que pulsar EXTEND antes de que llegue a cero. Si caduca, o si se
+reinicia la tele 10 veces sin internet, el Modo Desarrollador se desactiva y las apps
+instaladas así (incluida Mi Rincón) se borran. No es una instalación permanente como
+las de la LG Content Store.
+
+Licencia: Mi Rincón es GPL-3.0 (deriva de Bambi), igual que la versión Android.
+Consulta ../LICENSE. Lista de canales: TDTChannels.
+hls.js (app/js/hls.min.js): licencia Apache-2.0, consulta LICENSE-hls.js.txt.

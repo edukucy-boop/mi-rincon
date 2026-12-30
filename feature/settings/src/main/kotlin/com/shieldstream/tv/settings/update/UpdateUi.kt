@@ -185,12 +185,12 @@ fun UpdateCard(viewModel: UpdateViewModel = hiltViewModel()) {
     val (title, subtitle) = when (val s = state) {
         UpdateState.Unsupported -> localizedStringResource(StringsR.string.settings_updates) to
             localizedStringResource(StringsR.string.settings_the_testing_app_doesn_t_self_update)
-        UpdateState.Idle -> localizedStringResource(StringsR.string.settings_check_for_updates) to
-            localizedStringResource(StringsR.string.settings_mirincon_checks_for_new_versions_when_it)
+        UpdateState.Idle -> localizedStringResource(StringsR.string.settings_check_android_updates) to
+            localizedStringResource(StringsR.string.settings_android_updates_description)
         UpdateState.Checking -> localizedStringResource(StringsR.string.settings_checking_for_updates) to ""
         is UpdateState.UpToDate -> localizedStringResource(StringsR.string.settings_you_re_up_to_date) to
             localizedStringResource(StringsR.string.update_latest_version, s.current)
-        is UpdateState.Available -> localizedStringResource(StringsR.string.update_new_version, s.update.version) to
+        is UpdateState.Available -> localizedStringResource(StringsR.string.update_new_android_version, s.update.version) to
             localizedStringResource(StringsR.string.settings_ok_to_download_and_install_it)
         is UpdateState.Downloading -> localizedStringResource(StringsR.string.update_downloading_version, s.update.version) to "${(s.progress * 100).toInt()} %"
         is UpdateState.NeedsPermission -> localizedStringResource(StringsR.string.settings_install_permission_needed) to

@@ -1,0 +1,15 @@
+{
+  "id": "com.mirincon.webos",
+  "version": "1.0.0",
+  "vendor": "Mi Rincon",
+  "type": "web",
+  "main": "index.html",
+  "title": "Mi Rincón",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgImage": "bg.png",
+  "iconColor": "#0a0a0a",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
+}
