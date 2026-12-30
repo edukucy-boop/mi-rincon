@@ -515,6 +515,15 @@
     return requestJson(apiKey, "/" + mediaPath(mediaType) + "/" + encodeURIComponent(String(id)), null, options);
   }
 
+  /** ID de IMDb (/movie/{id}/external_ids o /tv/{id}/external_ids), o "" si no lo tiene. */
+  function fetchExternalIds(apiKey, mediaType, id, options) {
+    return requestJson(apiKey, "/" + mediaPath(mediaType) + "/" + encodeURIComponent(String(id)) + "/external_ids", null, options)
+      .then(function (data) {
+        var imdb = data && data.imdb_id ? String(data.imdb_id).replace(/^\s+|\s+$/g, "") : "";
+        return imdb;
+      });
+  }
+
   function fetchSpainFlatrateProviders(apiKey, mediaType, id, options) {
     return requestJson(apiKey, "/" + mediaPath(mediaType) + "/" + encodeURIComponent(String(id)) + "/watch/providers", null, options)
       .then(function (data) {
@@ -586,6 +595,7 @@
     buildMoviesRows: buildMoviesRows,
     buildSeriesRows: buildSeriesRows,
     fetchDetails: fetchDetails,
+    fetchExternalIds: fetchExternalIds,
     fetchSpainFlatrateProviders: fetchSpainFlatrateProviders,
     fetchSeasonEpisodes: fetchSeasonEpisodes,
     isUnauthorized: isUnauthorized,

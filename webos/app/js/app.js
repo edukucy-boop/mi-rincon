@@ -1,6 +1,6 @@
-/* Mi Rincón webOS 1.3.0 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
-   catálogo TMDB con ficha de detalle, TDT curada y Ajustes completos (clave TMDB,
-   conexión Real-Debrid por código de dispositivo, AllDebrid por PIN y idioma al buscar fuentes).
+/* Mi Rincón webOS 1.4.0 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
+   catálogo TMDB con ficha de detalle, TDT curada, Ajustes completos, lista de
+   fuentes de Torrentio, resolución con Real-Debrid/AllDebrid y reproductor HTML5.
    JavaScript ES5/ES6 básico para Chromium 68+ (sin optional chaining, ?? ni replaceAll). */
 (function () {
   "use strict";
@@ -57,15 +57,29 @@
   var detailError = document.getElementById("detailError");
   var detailErrorText = document.getElementById("detailErrorText");
 
+  var sourcesEl = document.getElementById("sources");
+  var sourcesTitle = document.getElementById("sourcesTitle");
+  var sourcesSub = document.getElementById("sourcesSub");
+  var sourcesFilter = document.getElementById("sourcesFilter");
+  var sourcesMessage = document.getElementById("sourcesMessage");
+  var sourcesStatus = document.getElementById("sourcesStatus");
+  var sourcesList = document.getElementById("sourcesList");
+
   var playerEl = document.getElementById("player");
   var video = document.getElementById("video");
   var frame = document.getElementById("frame");
   var frameWarn = document.getElementById("frameWarn");
   var osd = document.getElementById("osd");
+  var streamInfo = document.getElementById("streamInfo");
+  var streamName = document.getElementById("streamName");
+  var streamTime = document.getElementById("streamTime");
+  var streamProgress = document.getElementById("streamProgress");
   var loadingEl = document.getElementById("loading");
   var loadingText = document.getElementById("loadingText");
   var errorEl = document.getElementById("error");
+  var errorTitle = document.getElementById("errorTitle");
   var errorText = document.getElementById("errorText");
+  var errorHint = document.getElementById("errorHint");
   var exitEl = document.getElementById("exit");
   var exitNo = document.getElementById("exitNo");
   var exitYes = document.getElementById("exitYes");
@@ -75,6 +89,8 @@
   var Tmdb = window.MiRinconTmdb;
   var Rd = window.MiRinconRd;
   var Ad = window.MiRinconAllDebrid;
+  var Sources = window.MiRinconSources;
+  var Debrid = window.MiRinconDebrid;
 
   var KEY_JSON = "mirincon_tdt_json";
   var KEY_SHOW_ALL = "mirincon_tdt_show_all";
@@ -87,9 +103,24 @@
   var LOAD_TIMEOUT_MS = 20000;
   var NO_KEY_TEXT = "Para ver el catálogo de películas y series necesitas añadir tu clave gratuita de TMDB en Ajustes. Mientras tanto puedes ver la TDT.";
   var INVALID_KEY_TEXT = "La clave de TMDB no es válida. Revísala en Ajustes.";
-  var SEARCH_LATER_TEXT = "La búsqueda de fuentes llegará en la siguiente actualización.";
   var RD_NO_SERVICE_TEXT = "Real-Debrid necesita el servicio interno de la app, disponible en la tele LG.";
   var AD_NO_SERVICE_TEXT = "AllDebrid necesita el servicio interno de la app, disponible en la tele LG.";
+  var NO_DEBRID_TEXT = "Para reproducir películas y series conecta Real-Debrid o AllDebrid en Ajustes.";
+  var NO_IMDB_TEXT = "No hay identificador para buscar fuentes.";
+  var SEARCHING_SOURCES_TEXT = "Buscando fuentes…";
+  var NO_SOURCES_TEXT = "No se han encontrado fuentes.";
+  var SOURCES_NETWORK_ERROR_TEXT = "No se pudieron cargar las fuentes. Comprueba tu conexión y pulsa OK para reintentar.";
+  var NO_SPANISH_SOURCES_TEXT = "No hay fuentes en castellano. Puedes cambiar «Idioma al buscar fuentes» en Ajustes.";
+  var RESOLVE_FAILED_TEXT = "No se pudo preparar esta fuente. Prueba con otra.";
+  var PREPARING_PLAYBACK_TEXT = "Preparando reproducción…";
+  var STREAM_ERROR_TEXT = "Este archivo no se puede reproducir en esta tele. Prueba otra fuente.";
+  var STREAM_INFO_HIDE_MS = 4000;
+  var STREAM_LOAD_TIMEOUT_MS = 30000;
+  var SOURCE_FETCH_TIMEOUT_MS = 20000;
+  var TDT_ERROR_TITLE = "No se puede reproducir este canal";
+  var TDT_ERROR_HINT = "Pulsa OK o Atrás para volver a la TDT";
+  var STREAM_ERROR_TITLE = "No se puede reproducir este archivo";
+  var STREAM_ERROR_HINT = "Pulsa OK o Atrás para volver a la lista de fuentes";
   var SOURCE_LANG_VALUES = ["quality", "spanish", "spanish_only"];
   var SOURCE_LANG_LABELS = {
     quality: "Calidad, luego castellano",
@@ -164,12 +195,28 @@
   var detailOrigin = { tab: "home", r: 0, c: 0 };
   var detailMsgTimer = null;
 
+  // ---------- Lista de fuentes (fase 4) ----------
+  var sourcesContext = null;
+  var sourcesRaw = [];
+  var sourcesVisible = [];
+  var sourcesRowEls = [];
+  var sourcesMode = "idle"; // idle | loading | error | notice | empty | list
+  var sourcesFocus = "filter"; // filter | row
+  var sourcesIndex = 0;
+  var sourcesToken = 0;
+  var sourcesCurrentIndex = 0;
+  var sourcesCurrentSource = null;
+  var sourcesReturnFocus = "sources";
+  var sourcesReturnEpisodeIndex = 0;
+
   // ---------- Reproductor ----------
   var exitFocus = exitNo;
   var hls = null;
   var playToken = 0;
+  var playerMode = "tdt"; // tdt | stream
   var watchdog = null;
   var osdTimer = null;
+  var streamInfoTimer = null;
   var warnTimer = null;
   var frameLoadTimer = null;
 
@@ -2092,10 +2139,17 @@
       loadDetail(detailItem, detailToken);
       return;
     }
-    if (detailFocus === "sources" || detailFocus === "play") {
-      showDetailMessage(SEARCH_LATER_TEXT);
+    if (detailFocus === "sources") {
+      openSources(false);
+    } else if (detailFocus === "play") {
+      openSources(true);
     } else if (detailFocus === "season") {
       if (detailSeason < detailSeasons) changeSeason(detailSeason + 1);
+    } else if (detailFocus === "episode") {
+      if (detailEpisodes.length && detailEpisodeIndex >= 0 && detailEpisodeIndex < detailEpisodes.length) {
+        var ep = detailEpisodes[detailEpisodeIndex];
+        openSources(false, detailSeason, episodeNumberAt(detailEpisodeIndex), ep && ep.name ? ep.name : "");
+      }
     }
   }
 
@@ -2136,16 +2190,726 @@
   }
 
   // ======================================================================
+  //  Lista de fuentes y resolución (fase 4)
+  // ======================================================================
+
+  function episodeNumberAt(index) {
+    if (detailEpisodes && detailEpisodes.length && index >= 0 && index < detailEpisodes.length) {
+      var ep = detailEpisodes[index];
+      if (ep && typeof ep.episodeNumber === "number") return ep.episodeNumber;
+    }
+    return index + 1;
+  }
+
+  function selectedEpisodeInfo() {
+    var season = detailSeason || 1;
+    if (detailEpisodes && detailEpisodes.length) {
+      var idx = detailEpisodeIndex;
+      if (idx < 0 || idx >= detailEpisodes.length) idx = 0;
+      var ep = detailEpisodes[idx];
+      return {
+        season: season,
+        episode: episodeNumberAt(idx),
+        name: ep && ep.name ? String(ep.name) : ""
+      };
+    }
+    return { season: season, episode: 1, name: "" };
+  }
+
+  /** Servicios debrid conectados, con el principal delante y el otro como respaldo. */
+  function getDebridServicesOrder() {
+    var hasRd = !!getRdSession();
+    var hasAd = !!getAdSession();
+    if (!hasRd && !hasAd) return [];
+    var preferred = getDebridPrimary();
+    var first = null;
+    var second = null;
+    if (preferred === "alldebrid" && hasAd) {
+      first = "alldebrid";
+      if (hasRd) second = "realdebrid";
+    } else if (preferred === "realdebrid" && hasRd) {
+      first = "realdebrid";
+      if (hasAd) second = "alldebrid";
+    } else if (hasRd) {
+      first = "realdebrid";
+      if (hasAd) second = "alldebrid";
+    } else if (hasAd) {
+      first = "alldebrid";
+      if (hasRd) second = "realdebrid";
+    }
+    if (!first) return [];
+    return second ? [first, second] : [first];
+  }
+
+  function updateSourcesFilterLabel() {
+    if (!sourcesFilter) return;
+    sourcesFilter.textContent = "Filtro: " + sourceLangLabel(sourceLang);
+  }
+
+  function setSourcesStatus(text) {
+    if (!sourcesStatus) return;
+    if (text) {
+      sourcesStatus.textContent = text;
+      show(sourcesStatus);
+    } else {
+      sourcesStatus.textContent = "";
+      hide(sourcesStatus);
+    }
+  }
+
+  function setSourcesMessage(text) {
+    if (!sourcesMessage) return;
+    if (text) {
+      sourcesMessage.textContent = text;
+      show(sourcesMessage);
+    } else {
+      sourcesMessage.textContent = "";
+      hide(sourcesMessage);
+    }
+  }
+
+  function focusSourcesFilter() {
+    if (screen !== "sources") return;
+    sourcesFocus = "filter";
+    clearFocus();
+    sourcesFilter.classList.add("focused");
+    try { sourcesFilter.focus(); } catch (e) {}
+  }
+
+  function scrollSourceRowIntoView(el) {
+    if (!el || !sourcesList) return;
+    var viewRect = sourcesList.getBoundingClientRect();
+    var elRect = el.getBoundingClientRect();
+    if (elRect.bottom > viewRect.bottom - 18) {
+      sourcesList.scrollTop += (elRect.bottom - viewRect.bottom + 18);
+    } else if (elRect.top < viewRect.top + 18) {
+      sourcesList.scrollTop -= (viewRect.top + 18 - elRect.top);
+    }
+  }
+
+  function focusSourceRow(index) {
+    if (screen !== "sources") return;
+    if (!sourcesRowEls.length) {
+      focusSourcesFilter();
+      return;
+    }
+    if (index < 0) index = 0;
+    if (index >= sourcesRowEls.length) index = sourcesRowEls.length - 1;
+    sourcesIndex = index;
+    sourcesFocus = "row";
+    clearFocus();
+    var el = sourcesRowEls[index];
+    el.classList.add("focused");
+    try { el.focus(); } catch (e) {}
+    scrollSourceRowIntoView(el);
+  }
+
+  function buildSourceRow(src, index) {
+    var row = document.createElement("div");
+    row.className = "sourceRow focusable";
+    row.setAttribute("tabindex", "-1");
+    row.setAttribute("data-index", String(index));
+    var top = document.createElement("div");
+    top.className = "sourceRowTop";
+
+    var quality = document.createElement("span");
+    quality.className = "srcQuality";
+    quality.textContent = src.quality || "Otra";
+    top.appendChild(quality);
+
+    var lang = document.createElement("span");
+    lang.className = "srcLang";
+    lang.textContent = (src.languages && src.languages.length) ? src.languages.join(" · ") : "Idioma no indicado";
+    top.appendChild(lang);
+
+    var size = document.createElement("span");
+    size.className = "srcMeta";
+    size.textContent = src.size ? ("💾 " + src.size) : "💾 —";
+    top.appendChild(size);
+
+    var seeds = document.createElement("span");
+    seeds.className = "srcMeta";
+    seeds.textContent = (typeof src.seeds === "number" && isFinite(src.seeds)) ? ("👤 " + src.seeds) : "👤 —";
+    top.appendChild(seeds);
+
+    if (src.badge) {
+      var badge = document.createElement("span");
+      badge.className = "srcBadge";
+      badge.textContent = src.badge;
+      top.appendChild(badge);
+    }
+
+    var name = document.createElement("div");
+    name.className = "sourceName";
+    name.textContent = src.filename || "Sin nombre";
+    row.appendChild(top);
+    row.appendChild(name);
+    return row;
+  }
+
+  function renderSourcesForFilter(isInitial) {
+    if (!sourcesContext) return;
+    sourcesVisible = Sources.sortAndFilter(sourcesRaw, sourceLang);
+    sourcesRowEls = [];
+    sourcesList.innerHTML = "";
+    updateSourcesFilterLabel();
+
+    if (!sourcesVisible.length) {
+      hide(sourcesList);
+      sourcesIndex = 0;
+      sourcesFocus = "filter";
+      if (sourceLang === "spanish_only" && sourcesRaw.length) {
+        sourcesMode = "empty";
+        setSourcesStatus(NO_SPANISH_SOURCES_TEXT);
+      } else {
+        sourcesMode = "notice";
+        setSourcesStatus(NO_SOURCES_TEXT);
+      }
+      focusSourcesFilter();
+      if (isInitial) sourcesContext.autoPlay = false;
+      return;
+    }
+
+    sourcesMode = "list";
+    setSourcesStatus("");
+    show(sourcesList);
+    for (var i = 0; i < sourcesVisible.length; i++) {
+      var row = buildSourceRow(sourcesVisible[i], i);
+      sourcesList.appendChild(row);
+      sourcesRowEls.push(row);
+    }
+    if (sourcesIndex < 0) sourcesIndex = 0;
+    if (sourcesIndex >= sourcesVisible.length) sourcesIndex = 0;
+
+    if (isInitial && sourcesContext.autoPlay) {
+      sourcesContext.autoPlay = false;
+      focusSourceRow(0);
+      playSource(sourcesVisible[0], 0);
+      return;
+    }
+    if (isInitial) {
+      focusSourceRow(0);
+      return;
+    }
+    if (sourcesFocus === "row" && sourcesRowEls.length) {
+      focusSourceRow(Math.min(sourcesIndex, sourcesRowEls.length - 1));
+    } else {
+      focusSourcesFilter();
+    }
+  }
+
+  function runSourcesSearch() {
+    if (!sourcesContext) return;
+    var ctx = sourcesContext;
+    var token = ++sourcesToken;
+    sourcesMode = "loading";
+    sourcesRaw = [];
+    sourcesVisible = [];
+    sourcesRowEls = [];
+    sourcesList.innerHTML = "";
+    sourcesIndex = 0;
+    hide(sourcesList);
+    setSourcesMessage("");
+    updateSourcesFilterLabel();
+    setSourcesStatus(SEARCHING_SOURCES_TEXT);
+    focusSourcesFilter();
+
+    function failSources(err) {
+      if (token !== sourcesToken || screen !== "sources") return;
+      sourcesMode = "error";
+      hide(sourcesList);
+      if (err && err.status === 401) {
+        setSourcesStatus(INVALID_KEY_TEXT + " Pulsa OK para reintentar.");
+      } else {
+        setSourcesStatus(SOURCES_NETWORK_ERROR_TEXT);
+      }
+      focusSourcesFilter();
+    }
+
+    var key = getTmdbKey();
+    if (!key) {
+      sourcesMode = "notice";
+      setSourcesStatus("Para buscar fuentes necesitas añadir tu clave gratuita de TMDB en Ajustes.");
+      focusSourcesFilter();
+      return;
+    }
+
+    Tmdb.fetchExternalIds(key, ctx.mediaType, ctx.tmdbId, { timeoutMs: 15000 }).then(function (imdbId) {
+      if (token !== sourcesToken || screen !== "sources") return null;
+      if (!imdbId) {
+        sourcesMode = "notice";
+        setSourcesStatus(NO_IMDB_TEXT);
+        hide(sourcesList);
+        focusSourcesFilter();
+        return null;
+      }
+      var url = Sources.torrentioUrl(ctx.mediaType, imdbId, ctx.season, ctx.episode);
+      return Sources.fetchTorrentioStreams(url, { timeoutMs: SOURCE_FETCH_TIMEOUT_MS }).then(function (streams) {
+        if (token !== sourcesToken || screen !== "sources") return;
+        sourcesRaw = Sources.parseStreams(streams);
+        if (!sourcesRaw.length) {
+          sourcesMode = "notice";
+          hide(sourcesList);
+          setSourcesStatus(NO_SOURCES_TEXT);
+          focusSourcesFilter();
+          return;
+        }
+        renderSourcesForFilter(true);
+      });
+    }).then(null, failSources);
+  }
+
+  function openSources(autoPlay, epSeason, epEpisode, epName) {
+    if (screen !== "detail" || !detailItem || !detailData) return;
+    var isTv = detailItem.mediaType === "tv";
+    var title = detailData.title || detailData.name || detailItem.title || "Sin título";
+    var season = 0;
+    var episode = 0;
+    var episodeName = "";
+    if (isTv) {
+      if (typeof epSeason === "number" && typeof epEpisode === "number") {
+        season = epSeason;
+        episode = epEpisode;
+        episodeName = epName ? String(epName) : "";
+      } else {
+        var sel = selectedEpisodeInfo();
+        season = sel.season;
+        episode = sel.episode;
+        episodeName = sel.name;
+      }
+    }
+
+    sourcesReturnFocus = detailFocus;
+    sourcesReturnEpisodeIndex = detailEpisodeIndex;
+    sourcesContext = {
+      item: detailItem,
+      mediaType: isTv ? "tv" : "movie",
+      tmdbId: detailItem.id,
+      title: String(title),
+      season: season,
+      episode: episode,
+      episodeName: episodeName,
+      autoPlay: !!autoPlay
+    };
+    sourcesRaw = [];
+    sourcesVisible = [];
+    sourcesRowEls = [];
+    sourcesMode = "idle";
+    sourcesFocus = "filter";
+    sourcesIndex = 0;
+    sourcesCurrentIndex = 0;
+    sourcesCurrentSource = null;
+
+    clearTimeout(detailMsgTimer);
+    detailMsgTimer = null;
+    hide(detailMsg);
+    hide(errorEl);
+    hide(loadingEl);
+    hide(playerEl);
+    hideStreamInfo();
+    setSourcesMessage("");
+    sourcesTitle.textContent = sourcesContext.title;
+    if (isTv) {
+      var sub = "Temporada " + season + " · Episodio " + episode;
+      if (episodeName) sub += " — " + episodeName;
+      sourcesSub.textContent = sub;
+      show(sourcesSub);
+    } else {
+      sourcesSub.textContent = "";
+      hide(sourcesSub);
+    }
+    sourcesList.innerHTML = "";
+    hide(sourcesList);
+    updateSourcesFilterLabel();
+    show(sourcesFilter);
+    clearFocus();
+    hide(detailEl);
+    hide(exitEl);
+    show(sourcesEl);
+    screen = "sources";
+    sourcesToken++;
+
+    if (!getRdSession() && !getAdSession()) {
+      sourcesMode = "notice";
+      sourcesContext.autoPlay = false;
+      setSourcesStatus(NO_DEBRID_TEXT);
+      focusSourcesFilter();
+      return;
+    }
+    runSourcesSearch();
+  }
+
+  function closeSources() {
+    sourcesToken++;
+    hide(sourcesEl);
+    hide(playerEl);
+    hide(errorEl);
+    hide(loadingEl);
+    hideStreamInfo();
+    setSourcesMessage("");
+    setSourcesStatus("");
+    sourcesContext = null;
+    sourcesRaw = [];
+    sourcesVisible = [];
+    sourcesRowEls = [];
+    sourcesMode = "idle";
+    screen = "detail";
+    show(detailEl);
+    clearFocus();
+    if (sourcesReturnFocus === "episode") {
+      if (detailEpisodeEls.length) focusDetailEpisode(sourcesReturnEpisodeIndex);
+      else focusDetailSeason();
+    } else if (sourcesReturnFocus === "play") {
+      focusDetailPlay();
+    } else {
+      focusDetailSources();
+    }
+  }
+
+  function cycleSourcesFilter(step) {
+    var idx = SOURCE_LANG_VALUES.indexOf(sourceLang);
+    if (idx < 0) idx = SOURCE_LANG_VALUES.indexOf(SOURCE_LANG_DEFAULT);
+    var len = SOURCE_LANG_VALUES.length;
+    var delta = typeof step === "number" ? step : 1;
+    idx = ((idx + delta) % len + len) % len;
+    var next = SOURCE_LANG_VALUES[idx];
+    sourceLang = next;
+    safeSet(KEY_SOURCE_LANG, next);
+    updateSettingValues();
+    updateSourcesFilterLabel();
+    if (sourcesRaw.length) {
+      sourcesFocus = "filter";
+      renderSourcesForFilter(false);
+    } else {
+      focusSourcesFilter();
+    }
+  }
+
+  function moveSources(dir) {
+    if (screen !== "sources") return;
+    if (sourcesMode !== "list" || !sourcesRowEls.length) {
+      if (sourcesFocus === "filter" && (dir === "left" || dir === "right")) {
+        cycleSourcesFilter(dir === "right" ? 1 : -1);
+      }
+      return;
+    }
+    if (dir === "left" || dir === "right") {
+      if (sourcesFocus === "filter") cycleSourcesFilter(dir === "right" ? 1 : -1);
+      return;
+    }
+    if (dir === "up") {
+      if (sourcesFocus === "row") {
+        if (sourcesIndex > 0) focusSourceRow(sourcesIndex - 1);
+        else focusSourcesFilter();
+      } else {
+        focusSourcesFilter();
+      }
+    } else if (dir === "down") {
+      if (sourcesFocus === "filter") focusSourceRow(0);
+      else if (sourcesFocus === "row" && sourcesIndex < sourcesRowEls.length - 1) {
+        focusSourceRow(sourcesIndex + 1);
+      }
+    }
+  }
+
+  function sourcesOnOk() {
+    if (screen !== "sources") return;
+    if (sourcesMode === "error") {
+      runSourcesSearch();
+      return;
+    }
+    if (sourcesMode === "loading") return;
+    if (sourcesFocus === "filter") {
+      cycleSourcesFilter(1);
+      return;
+    }
+    if (sourcesMode === "list" && sourcesVisible[sourcesIndex]) {
+      playSource(sourcesVisible[sourcesIndex], sourcesIndex);
+    }
+  }
+
+  function showStreamPlaybackError() {
+    clearTimeout(watchdog);
+    watchdog = null;
+    playToken++;
+    cleanupVideo();
+    hide(loadingEl);
+    hideStreamInfo();
+    hide(osd);
+    if (errorTitle) errorTitle.textContent = STREAM_ERROR_TITLE;
+    errorText.textContent = STREAM_ERROR_TEXT;
+    if (errorHint) errorHint.textContent = STREAM_ERROR_HINT;
+    show(errorEl);
+    screen = "player";
+    playerMode = "stream";
+  }
+
+  function returnToSourcesFromPlayer() {
+    playToken++;
+    cleanupVideo();
+    clearTimeout(watchdog);
+    watchdog = null;
+    hideStreamInfo();
+    clearTimeout(warnTimer);
+    warnTimer = null;
+    clearTimeout(frameLoadTimer);
+    frameLoadTimer = null;
+    hide(frame);
+    hide(frameWarn);
+    hide(loadingEl);
+    hide(errorEl);
+    hide(osd);
+    hide(playerEl);
+    screen = "sources";
+    playerMode = "";
+    show(sourcesEl);
+    if (sourcesMode === "list" && sourcesRowEls.length) {
+      var idx = sourcesCurrentIndex;
+      if (idx < 0 || idx >= sourcesRowEls.length) idx = 0;
+      focusSourceRow(idx);
+    } else {
+      focusSourcesFilter();
+    }
+  }
+
+  function playSource(source, index) {
+    if (!source || !sourcesContext) return;
+    sourcesCurrentSource = source;
+    sourcesCurrentIndex = index;
+    setSourcesMessage("");
+    var token = ++playToken;
+    playerMode = "stream";
+    screen = "player";
+    hide(errorEl);
+    show(playerEl);
+    resetMedia();
+    hide(errorEl);
+    hide(frame);
+    hide(frameWarn);
+    hide(osd);
+    hideStreamInfo();
+    loadingText.textContent = PREPARING_PLAYBACK_TEXT;
+    show(loadingEl);
+
+    var services = getDebridServicesOrder();
+    if (!services.length) {
+      setSourcesMessage(RESOLVE_FAILED_TEXT);
+      returnToSourcesFromPlayer();
+      return;
+    }
+    Debrid.resolveSource(source, { services: services }).then(function (url) {
+      if (token !== playToken || screen !== "player" || playerMode !== "stream") return;
+      if (!url) throw new Error("URL vacía");
+      startStreamPlayback(url, source, token);
+    }).then(null, function () {
+      if (token !== playToken || screen !== "player" || playerMode !== "stream") return;
+      setSourcesMessage(RESOLVE_FAILED_TEXT);
+      returnToSourcesFromPlayer();
+    });
+  }
+
+  function applyPreferredAudioTrack() {
+    try {
+      var tracks = video && video.audioTracks;
+      if (!tracks || typeof tracks.length !== "number" || tracks.length < 2) return;
+      var spanish = /(^|[^a-z0-9])(es|es[-_][a-z]+|spa|spanish|espanol|español|castellano|cast|esp)([^a-z0-9]|$)/i;
+      var chosen = -1;
+      for (var i = 0; i < tracks.length; i++) {
+        var tr = tracks[i];
+        if (!tr) continue;
+        var label = String(tr.language || "") + " " + String(tr.label || "") + " " + String(tr.name || "");
+        if (spanish.test(label)) {
+          chosen = i;
+          break;
+        }
+      }
+      if (chosen < 0) return;
+      for (var j = 0; j < tracks.length; j++) {
+        if (!tracks[j]) continue;
+        try { tracks[j].enabled = (j === chosen); } catch (e) {}
+      }
+    } catch (e2) {}
+  }
+
+  function formatStreamTime(seconds) {
+    var total = Math.floor(seconds || 0);
+    if (!isFinite(total) || total < 0) total = 0;
+    var h = Math.floor(total / 3600);
+    var m = Math.floor((total % 3600) / 60);
+    var s = total % 60;
+    if (h > 0) {
+      return h + ":" + (m < 10 ? "0" + m : String(m)) + ":" + (s < 10 ? "0" + s : String(s));
+    }
+    return m + ":" + (s < 10 ? "0" + s : String(s));
+  }
+
+  function updateStreamInfo() {
+    if (!streamTime || !streamProgress) return;
+    var cur = video && typeof video.currentTime === "number" && isFinite(video.currentTime) ? video.currentTime : 0;
+    var dur = video && typeof video.duration === "number" && isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    if (cur < 0) cur = 0;
+    if (dur > 0 && cur > dur) cur = dur;
+    streamTime.textContent = formatStreamTime(cur) + " / " + (dur > 0 ? formatStreamTime(dur) : "0:00");
+    var pct = dur > 0 ? (cur / dur) * 100 : 0;
+    if (!isFinite(pct)) pct = 0;
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    streamProgress.style.width = pct.toFixed(1) + "%";
+  }
+
+  function hideStreamInfo() {
+    clearTimeout(streamInfoTimer);
+    streamInfoTimer = null;
+    if (streamInfo) hide(streamInfo);
+  }
+
+  function showStreamInfo() {
+    if (screen !== "player" || playerMode !== "stream") return;
+    if (!errorEl.classList.contains("hidden")) return;
+    updateStreamInfo();
+    show(streamInfo);
+    clearTimeout(streamInfoTimer);
+    streamInfoTimer = setTimeout(function () {
+      streamInfoTimer = null;
+      hide(streamInfo);
+    }, STREAM_INFO_HIDE_MS);
+  }
+
+  function seekStreamBy(delta) {
+    if (screen !== "player" || playerMode !== "stream") return;
+    if (!errorEl.classList.contains("hidden")) return;
+    var dur = video && typeof video.duration === "number" && isFinite(video.duration) ? video.duration : 0;
+    if (dur <= 0) {
+      showStreamInfo();
+      return;
+    }
+    var cur = video && typeof video.currentTime === "number" && isFinite(video.currentTime) ? video.currentTime : 0;
+    var target = cur + delta;
+    if (target < 0) target = 0;
+    if (target > dur) target = dur;
+    try { video.currentTime = target; } catch (e) {}
+    showStreamInfo();
+  }
+
+  function toggleStreamPause() {
+    if (screen !== "player" || playerMode !== "stream") return;
+    if (!errorEl.classList.contains("hidden")) return;
+    if (!loadingEl.classList.contains("hidden")) return;
+    try {
+      if (video.paused) {
+        var p = video.play();
+        if (p && p["catch"]) p["catch"](function () {});
+      } else {
+        video.pause();
+      }
+    } catch (e) {}
+    showStreamInfo();
+  }
+
+  function startStreamPlayback(url, source, token) {
+    if (token !== playToken) return;
+    cleanupVideo();
+    hide(errorEl);
+    hide(osd);
+    loadingText.textContent = PREPARING_PLAYBACK_TEXT;
+    show(loadingEl);
+    if (streamName) {
+      streamName.textContent = (source && source.filename) ? source.filename : (sourcesTitle.textContent || "");
+    }
+    if (streamTime) streamTime.textContent = "0:00 / 0:00";
+    if (streamProgress) streamProgress.style.width = "0%";
+
+    var failed = false;
+    function failPlayback() {
+      if (failed || token !== playToken || playerMode !== "stream") return;
+      failed = true;
+      showStreamPlaybackError();
+    }
+
+    clearTimeout(watchdog);
+    watchdog = setTimeout(function () {
+      if (token !== playToken) return;
+      failPlayback();
+    }, STREAM_LOAD_TIMEOUT_MS);
+
+    video.onloadedmetadata = function () {
+      if (token !== playToken) return;
+      applyPreferredAudioTrack();
+      updateStreamInfo();
+    };
+    video.ondurationchange = function () {
+      if (token !== playToken) return;
+      updateStreamInfo();
+    };
+    video.ontimeupdate = function () {
+      if (token !== playToken) return;
+      updateStreamInfo();
+    };
+    video.onplaying = function () {
+      if (token !== playToken) return;
+      clearTimeout(watchdog);
+      watchdog = null;
+      applyPreferredAudioTrack();
+      hide(loadingEl);
+      showStreamInfo();
+    };
+    video.onwaiting = function () {
+      if (token !== playToken) return;
+      if (errorEl.classList.contains("hidden")) {
+        loadingText.textContent = "Cargando…";
+        show(loadingEl);
+      }
+    };
+    video.onerror = function () {
+      if (token !== playToken) return;
+      failPlayback();
+    };
+    video.onended = function () {
+      if (token !== playToken) return;
+      returnToSourcesFromPlayer();
+    };
+    video.onplay = function () {
+      if (token !== playToken) return;
+      showStreamInfo();
+    };
+
+    try {
+      video.src = url;
+    } catch (e) {
+      failPlayback();
+      return;
+    }
+    var playPromise;
+    try {
+      playPromise = video.play();
+    } catch (e2) {
+      failPlayback();
+      return;
+    }
+    if (playPromise && playPromise["catch"]) {
+      playPromise["catch"](function () {});
+    }
+  }
+
+  // ======================================================================
   //  Reproductor (fase 1)
   // ======================================================================
 
   function cleanupVideo() {
     clearTimeout(watchdog);
     watchdog = null;
+    hideStreamInfo();
     if (video) {
       video.onplaying = null;
       video.onwaiting = null;
       video.onerror = null;
+      video.onloadedmetadata = null;
+      video.ondurationchange = null;
+      video.ontimeupdate = null;
+      video.onended = null;
+      video.onplay = null;
+      video.onpause = null;
+      video.oncanplay = null;
     }
     if (hls) {
       try { hls.destroy(); } catch (e) {}
@@ -2181,13 +2945,17 @@
     if (!ch) return;
     playToken++;
     var token = playToken;
+    playerMode = "tdt";
     screen = "player";
     hide(appEl);
     hide(detailEl);
+    hide(sourcesEl);
     hide(exitEl);
     show(playerEl);
     resetMedia();
     hide(errorEl);
+    hide(streamInfo);
+    show(osd);
     osd.textContent = ch.name;
     osd.classList.remove("fade");
     clearTimeout(osdTimer);
@@ -2386,6 +3154,10 @@
     hide(loadingEl);
     hide(frame);
     hide(frameWarn);
+    hideStreamInfo();
+    hide(osd);
+    if (errorTitle) errorTitle.textContent = TDT_ERROR_TITLE;
+    if (errorHint) errorHint.textContent = TDT_ERROR_HINT;
     if (customMessage) {
       errorText.textContent = customMessage;
     } else {
@@ -2396,6 +3168,10 @@
   }
 
   function backFromPlayer() {
+    if (playerMode === "stream") {
+      returnToSourcesFromPlayer();
+      return;
+    }
     playToken++;
     resetMedia();
     hide(errorEl);
@@ -2464,6 +3240,8 @@
       cancelRdFlow();
     } else if (screen === "player") {
       backFromPlayer();
+    } else if (screen === "sources") {
+      closeSources();
     } else if (screen === "detail") {
       closeDetail();
     } else if (screen === "exit") {
@@ -2514,8 +3292,15 @@
       }
     } else if (screen === "detail") {
       detailOnOk();
+    } else if (screen === "sources") {
+      sourcesOnOk();
     } else if (screen === "player") {
-      if (!errorEl.classList.contains("hidden")) backFromPlayer();
+      if (playerMode === "stream") {
+        if (!errorEl.classList.contains("hidden")) returnToSourcesFromPlayer();
+        else toggleStreamPause();
+      } else if (!errorEl.classList.contains("hidden")) {
+        backFromPlayer();
+      }
     } else if (screen === "exit") {
       if (exitFocus === exitYes) quit();
       else cancelExit();
@@ -2586,11 +3371,18 @@
     if (isOk) { onOk(); return; }
     if (screen === "main") moveMainDir(dir);
     else if (screen === "detail") moveDetail(dir);
+    else if (screen === "sources") moveSources(dir);
     else if (screen === "exit" && (dir === "left" || dir === "right")) setExitFocus(exitFocus === exitNo ? exitYes : exitNo);
     else if (screen === "player") {
-      osd.classList.remove("fade");
-      clearTimeout(osdTimer);
-      osdTimer = setTimeout(function () { osd.classList.add("fade"); }, 4000);
+      if (playerMode === "stream") {
+        if (dir === "left") seekStreamBy(-10);
+        else if (dir === "right") seekStreamBy(10);
+        else showStreamInfo();
+      } else {
+        osd.classList.remove("fade");
+        clearTimeout(osdTimer);
+        osdTimer = setTimeout(function () { osd.classList.add("fade"); }, 4000);
+      }
     }
   });
 
@@ -2642,12 +3434,12 @@
   detailSources.addEventListener("click", function () {
     if (screen !== "detail") return;
     focusDetailSources();
-    showDetailMessage(SEARCH_LATER_TEXT);
+    openSources(false);
   });
   detailPlay.addEventListener("click", function () {
     if (screen !== "detail") return;
     focusDetailPlay();
-    showDetailMessage(SEARCH_LATER_TEXT);
+    openSources(true);
   });
   seasonSelector.addEventListener("click", function () {
     if (screen !== "detail") return;
@@ -2660,7 +3452,32 @@
     var ep = target && target.closest ? target.closest(".episode") : null;
     if (!ep) return;
     var idx = parseInt(ep.getAttribute("data-index"), 10);
-    if (!isNaN(idx)) focusDetailEpisode(idx);
+    if (!isNaN(idx)) {
+      focusDetailEpisode(idx);
+      if (detailEpisodes.length && idx >= 0 && idx < detailEpisodes.length) {
+        var epData = detailEpisodes[idx];
+        openSources(false, detailSeason, episodeNumberAt(idx), epData && epData.name ? epData.name : "");
+      }
+    }
+  });
+
+  sourcesFilter.addEventListener("click", function () {
+    if (screen !== "sources") return;
+    if (sourcesMode === "error") {
+      runSourcesSearch();
+      return;
+    }
+    cycleSourcesFilter(1);
+  });
+  sourcesList.addEventListener("click", function (e) {
+    if (screen !== "sources") return;
+    var target = e.target;
+    var row = target && target.closest ? target.closest(".sourceRow") : null;
+    if (!row) return;
+    var idx = parseInt(row.getAttribute("data-index"), 10);
+    if (isNaN(idx) || !sourcesVisible[idx]) return;
+    focusSourceRow(idx);
+    playSource(sourcesVisible[idx], idx);
   });
 
   exitNo.addEventListener("click", function () { if (screen === "exit") cancelExit(); });

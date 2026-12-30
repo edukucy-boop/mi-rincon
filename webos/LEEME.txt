@@ -1,4 +1,4 @@
-Mi Rincón para LG webOS — versión 1.3.0
+Mi Rincón para LG webOS — versión 1.4.0
 =======================================
 
 Qué es
@@ -13,6 +13,69 @@ barra superior con pestañas Inicio | Series | Películas | TDT | Ajustes.
 - Atrás desde cualquier pestaña que no sea Inicio vuelve a Inicio. Atrás en Inicio muestra
   «¿Salir de Mi Rincón?». Atrás desde la ficha de detalle vuelve a la fila y tarjeta desde
   la que se abrió, conservando la posición.
+
+Fase 4 — Lista de fuentes, resolución debrid y reproductor HTML5
+----------------------------------------------------------------
+- En la ficha, «Fuentes» abre la lista de fuentes de Torrentio. «Reproducir» abre la misma
+  lista y, cuando ya está cargada y ordenada, reproduce automáticamente la primera fuente.
+  En una serie, OK sobre un episodio abre las fuentes de ese episodio (temporada y número).
+  Si no hay Real-Debrid ni AllDebrid conectados se muestra: «Para reproducir películas y
+  series conecta Real-Debrid o AllDebrid en Ajustes.».
+- Búsqueda en Torrentio (CORS permitido, llamada directa):
+  - ID de IMDb mediante /movie/{id}/external_ids o /tv/{id}/external_ids de TMDB
+    (campo imdb_id). Si no hay: «No hay identificador para buscar fuentes.».
+  - Película: https://torrentio.strem.fun/stream/movie/<imdb>.json
+  - Serie: https://torrentio.strem.fun/stream/series/<imdb>:<temporada>:<episodio>.json
+  - Se descartan los streams sin infoHash. Mientras carga se muestra «Buscando fuentes…»;
+    si no hay resultados, «No se han encontrado fuentes.»; si falla la red, mensaje y OK
+    para reintentar.
+- Cada fuente analiza name + title: calidad (4K/2160p, 1080p, 720p, 480p u otra), tamaño
+  (💾 2.3 GB), seeds (👤 120), idioma (Castellano / Latino / VOSE; pueden aparecer varios),
+  nombre del archivo (behaviorHints.filename o primera línea de title) y marca [RD+]/[AD+]
+  si Torrentio la indica en name. Solo se marca Castellano con spanish, español, espanol,
+  castellano, cast, esp o 🇪🇸; Latino con latino, lat o 🇲🇽; VOSE/subtitulado con vose, vos
+  o sub.
+- Orden y filtro según «Idioma al buscar fuentes» (localStorage mirincon_source_lang):
+  - quality: calidad (4K > 1080p > 720p > 480p > otra) y, a igual calidad, castellano
+    antes; después seeds.
+  - spanish (por defecto): primero las de castellano por calidad y después el resto por
+    calidad.
+  - spanish_only: solo fuentes en castellano. Si no queda ninguna: «No hay fuentes en
+    castellano. Puedes cambiar «Idioma al buscar fuentes» en Ajustes.».
+  - Encima de la lista hay un botón con el filtro actual; OK recorre los tres valores y
+    guarda el mismo ajuste (Atrás vuelve a la ficha).
+- Resolución con el servicio principal guardado en mirincon_debrid_primary si está
+  conectado; si no, el que esté conectado. Si falla y el otro está conectado, se prueba
+  con el otro como respaldo. Mientras resuelve se muestra «Preparando reproducción…».
+  Si fallan los dos: «No se pudo preparar esta fuente. Prueba con otra.» y vuelve a la
+  lista. No se borra ningún torrent de la cuenta del usuario.
+  - Real-Debrid: getValidToken() y todas las peticiones por el proxy local /rd
+    (addMagnet, selectFiles con files=<fileIdx> o files=all, info con espera de 3 s hasta
+    60 s, elección del vídeo más grande si se eligieron todos los archivos y
+    unrestrict/link). Si no queda listo en 60 s se considera «Esta fuente no está
+    disponible en caché».
+  - AllDebrid: getApiKey() y peticiones por el proxy local (/rd o /ad): magnet/upload,
+    magnet/status en v4.1 (data.magnets como lista u objeto; statusCode 4 listo, >=5
+    error), magnet/files en v4 con carpetas anidadas en "e" aplanadas (archivo fileIdx por
+    orden de vídeos o el vídeo más grande mkv/mp4/avi/m4v/webm) y link/unlock con
+    agent=mirincon. Si no está listo se espera igual que con Real-Debrid hasta 60 s.
+- Reproductor HTML5 sobre el <video> existente a pantalla completa:
+  - OK pausa/reanuda; Izquierda/Derecha retroceden/avanzan 10 s; Arriba/Abajo muestran la
+    información (nombre, tiempo actual / duración y barra de progreso), que se oculta a
+    los 4 s.
+  - Atrás detiene el vídeo y vuelve a la lista de fuentes.
+  - Si el vídeo da error: «Este archivo no se puede reproducir en esta tele. Prueba otra
+    fuente.» y OK vuelve a la lista.
+  - Si hay varias pistas de audio y el navegador expone audioTracks, intenta seleccionar
+    una pista en castellano; si no puede, no pasa nada.
+  - Al terminar vuelve a la lista.
+- Limitaciones conocidas de formatos: el reproductor usa el soporte multimedia propio
+  del navegador de la tele LG (Chromium 68+), no un decodificador externo. Algunos MKV,
+  vídeo HEVC/H.265 y pistas de audio DTS o AC3 pueden no reproducirse aunque el archivo
+  sea válido; en ese caso aparece el aviso de error y hay que probar otra fuente. Los
+  enlaces resueltos de Real-Debrid/AllDebrid pueden caducar y necesitan conexión a
+  internet. La búsqueda directa de Torrentio requiere que la tele tenga salida a internet
+  y CORS (Torrentio lo permite); si falla la red se puede reintentar con OK.
 
 Fase 3 — Ajustes completos
 --------------------------
@@ -103,8 +166,8 @@ Fase 2 — Catálogo TMDB, pestañas y ficha de detalle
 - Ficha de detalle (OK sobre un póster): fondo, póster, título, año, nota TMDB, duración o
   temporadas, géneros, sinopsis y dónde verla en España (flatrate de watch/providers).
   En series hay selector de temporada con Izquierda/Derecha y lista de episodios con
-  número, título y fecha. Los botones «Fuentes» y «Reproducir» muestran «La búsqueda de
-  fuentes llegará en la siguiente actualización.».
+  número, título y fecha. Los botones «Fuentes» y «Reproducir» y OK sobre un episodio
+  abren la lista de fuentes (fase 4).
 - Las filas de Trakt de Android se omiten porque requieren otra clave.
 
 Fase 1 — TDT, Ajustes y reproducción
@@ -151,6 +214,9 @@ Archivos
   - js/tmdb.js: catálogo TMDB (filas, deduplicado de plataformas, detalle y episodios).
   - js/rd.js: cliente de Real-Debrid (código de dispositivo, sesión, renovación de token).
   - js/alldebrid.js: cliente de AllDebrid (PIN, sesión y getApiKey reutilizable).
+  - js/sources.js: búsqueda en Torrentio, análisis de calidad/idioma/tamaño/seeds/nombre
+    y orden/filtro de fuentes.
+  - js/debrid.js: resolución de fuentes con Real-Debrid y AllDebrid, con respaldo.
   - js/official.js: resolución de Atresmedia/Mediaset y puente con el servicio de webOS.
   - js/tdt_fallback.js: copia de tdt_tv.json embebida para arrancar desde file://.
   - js/hls.min.js: hls.js (Apache-2.0, ver LICENSE-hls.js.txt).
@@ -182,7 +248,7 @@ Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Develo
 4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
       ares-novacom --device lgtele --getkey
 5. Instala y abre la app (cambia el nombre del IPK por el generado):
-      ares-install --device lgtele "com.mirincon.webos_1.3.0_all.ipk"
+      ares-install --device lgtele "com.mirincon.webos_1.4.0_all.ipk"
       ares-launch --device lgtele com.mirincon.webos
 
 Importante: el Modo Desarrollador caduca

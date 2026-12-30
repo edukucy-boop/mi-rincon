@@ -85,16 +85,35 @@
     <footer id="detailFooter">Flechas: moverse &nbsp;·&nbsp; OK: seleccionar &nbsp;·&nbsp; Atrás: volver</footer>
   </div>
 
+  <div id="sources" class="hidden">
+    <div class="sourcesHead">
+      <h1 id="sourcesTitle"></h1>
+      <div id="sourcesSub" class="sourcesSub hidden"></div>
+      <button id="sourcesFilter" class="sourcesFilter focusable" tabindex="-1">Filtro: Solo castellano</button>
+      <div id="sourcesMessage" class="sourcesMessage hidden"></div>
+    </div>
+    <div class="sourcesBody">
+      <div id="sourcesStatus" class="sourcesStatus hidden"></div>
+      <div id="sourcesList" class="sourcesList"></div>
+    </div>
+    <footer id="sourcesFooter">Flechas: moverse &nbsp;·&nbsp; OK: reproducir o cambiar filtro &nbsp;·&nbsp; Atrás: volver a la ficha</footer>
+  </div>
+
   <div id="player" class="hidden">
     <video id="video"></video>
     <iframe id="frame" class="frame hidden" allowfullscreen allow="autoplay; encrypted-media; fullscreen" frameborder="0"></iframe>
     <div id="osd" class="osd"></div>
+    <div id="streamInfo" class="streamInfo hidden">
+      <div id="streamName" class="streamName"></div>
+      <div id="streamTime" class="streamTime">0:00 / 0:00</div>
+      <div class="streamBar"><div id="streamProgress" class="streamProgress"></div></div>
+    </div>
     <div id="frameWarn" class="frameWarn hidden">Si no ves el canal, pulsa Atrás para volver</div>
     <div id="loading" class="overlay hidden"><div class="spinner"></div><p id="loadingText">Cargando…</p></div>
     <div id="error" class="overlay hidden">
-      <p class="errTitle">No se puede reproducir este canal</p>
+      <p id="errorTitle" class="errTitle">No se puede reproducir este canal</p>
       <p id="errorText"></p>
-      <p class="hint">Pulsa OK o Atrás para volver a la TDT</p>
+      <p id="errorHint" class="hint">Pulsa OK o Atrás para volver a la TDT</p>
     </div>
   </div>
 
@@ -151,6 +170,8 @@
   <script src="js/rd.js"></script>
   <script src="js/alldebrid.js"></script>
   <script src="js/tmdb.js"></script>
+  <script src="js/sources.js"></script>
+  <script src="js/debrid.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
