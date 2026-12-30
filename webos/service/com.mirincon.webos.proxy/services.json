@@ -1,0 +1,16 @@
+{
+  "id": "com.mirincon.webos.proxy",
+  "description": "Proxy local HTTP para los directos de Mediaset que exigen cabecera Referer",
+  "services": [
+    {
+      "name": "com.mirincon.webos.proxy",
+      "description": "Proxy local HTTP para los directos de Mediaset",
+      "commands": [
+        {
+          "name": "start",
+          "description": "Arranca el proxy local (si ya está arrancado no hace nada) y devuelve su puerto"
+        }
+      ]
+    }
+  ]
+}

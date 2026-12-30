@@ -10,18 +10,34 @@
   <div id="home">
     <header>
       <img class="logo" src="logo.png" alt="">
-      <div>
+      <div class="brand">
         <h1>Mi Rincón</h1>
         <p class="sub">Televisión en directo · TDT</p>
       </div>
+      <button id="settingsBtn" class="headerBtn focusable" tabindex="-1">Ajustes</button>
     </header>
     <main id="rows"></main>
-    <footer>Flechas: moverse &nbsp;·&nbsp; OK: ver canal &nbsp;·&nbsp; Atrás: salir</footer>
+    <footer>Flechas: moverse &nbsp;·&nbsp; OK: ver canal &nbsp;·&nbsp; Arriba en la primera fila: Ajustes &nbsp;·&nbsp; Atrás: salir</footer>
+  </div>
+
+  <div id="settings" class="hidden">
+    <header class="settingsHeader">
+      <div class="brand">
+        <h1>Ajustes</h1>
+        <p class="sub">Opciones de Mi Rincón</p>
+      </div>
+    </header>
+    <main id="settingsMain" class="settingsMain">
+      <div id="settingsList"></div>
+    </main>
+    <footer>Arriba/Abajo: moverse &nbsp;·&nbsp; OK: cambiar &nbsp;·&nbsp; Atrás: volver</footer>
   </div>
 
   <div id="player" class="hidden">
     <video id="video"></video>
+    <iframe id="frame" class="frame hidden" allowfullscreen allow="autoplay; encrypted-media; fullscreen" frameborder="0"></iframe>
     <div id="osd" class="osd"></div>
+    <div id="frameWarn" class="frameWarn hidden">Si no ves el canal, pulsa Atrás para volver</div>
     <div id="loading" class="overlay hidden"><div class="spinner"></div><p id="loadingText">Cargando…</p></div>
     <div id="error" class="overlay hidden">
       <p class="errTitle">No se puede reproducir este canal</p>
@@ -41,7 +57,9 @@
   </div>
 
   <script src="js/hls.min.js"></script>
-  <script src="js/channels.js"></script>
+  <script src="js/tdt_fallback.js"></script>
+  <script src="js/tdt.js"></script>
+  <script src="js/official.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

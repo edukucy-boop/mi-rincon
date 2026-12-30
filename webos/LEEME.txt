@@ -1,30 +1,63 @@
-Mi Rincón para LG webOS — versión 1.0.0 (MVP)
-================================================
+Mi Rincón para LG webOS — versión 1.1.0
+=======================================
 
 Qué es
 ------
-Primera versión de Mi Rincón para televisores LG webOS. Muestra la pantalla de Inicio
-con los canales de TDT que tienen emisión directa (m3u8, sin DRM) sacados de la misma
-lista tdt_tv.json que usa Mi Rincón en Android TV, y los reproduce.
+Mi Rincón para televisores LG webOS. Inicio muestra los canales de la TDT con la misma
+lógica que la versión Android v1.0.11.1: analiza la lista de TDTChannels (tdt_tv.json),
+añade los directos oficiales de Atresmedia y Mediaset y aplica la vista curada por defecto.
 
 - Mando: flechas para moverse, OK para ver un canal.
-- Atrás en el reproductor: vuelve a Inicio.
-- Atrás en Inicio: pregunta «¿Salir de Mi Rincón?».
-- Si un canal falla, sale un aviso en castellano y con OK o Atrás se vuelve a Inicio.
+- Ajustes: en Inicio, flecha arriba desde la primera fila lleva al botón «Ajustes» de
+  la cabecera. Dentro de Ajustes, flechas arriba/abajo para moverse, OK para cambiar y
+  Atrás para volver a Inicio.
+- Opción «Mostrar todos los canales de la TDT»: Activado/Desactivado (se guarda en
+  localStorage con la clave mirincon_tdt_show_all).
+- Atrás en el reproductor o iframe vuelve a Inicio dejando el foco en el canal que se veía.
+- Atrás en Inicio pregunta «¿Salir de Mi Rincón?».
+- Si todas las fuentes fallan sale el aviso «No se puede reproducir este canal» y con OK
+  o Atrás se vuelve a Inicio.
 
-Antena 3, Cuatro, Telecinco y laSexta NO aparecen: en la lista de TDTChannels no tienen
-enlace m3u8 directo (necesitan su web o app oficial).
+Canales y reproducción
+----------------------
+- Lista: al arrancar usa la última copia válida de localStorage (mirincon_tdt_json) o la
+  copia incluida (tdt_tv.json / js/tdt_fallback.js). En segundo plano intenta descargar
+  https://www.tdtchannels.com/lists/tv.json (y si falla https://tdtchannels.com/lists/tv.json);
+  si llega un JSON válido con «countries» lo guarda y repinta sin perder el foco.
+  En la app empaquetada (file://) la descarga fallará por CORS, como está previsto, y se
+  queda con la copia incluida.
+- m3u8: se reproducen con vídeo HTML5 + HLS nativo o hls.js incluido, probando la fuente
+  siguiente si falla.
+- Atresmedia (Antena 3, laSexta, Neox, Nova, Mega, Atreseries): se resuelve el directo
+  oficial por la API de Atresplayer y se reproduce el HLS, con reintentos por el 492
+  intermitente y prueba de las variantes HLS.
+- Mediaset (Telecinco, Cuatro, FDF, Energy, Divinity, Be Mad, Boing): el manifiesto exige
+  cabecera Referer, así que se reproduce a través del servicio local Node de webOS incluido
+  en service/com.mirincon.webos.proxy (proxy HTTP solo en 127.0.0.1, con lista blanca de
+  hosts de Mediaset y reescritura de listas m3u8). Fuera de la tele LG o del simulador
+  (por ejemplo en Chrome del PC) se muestra el aviso de que hace falta el servicio interno.
+- YouTube: iframe a pantalla completa con el embebido oficial.
+- Otras webs oficiales (por ejemplo La 7+): iframe a pantalla completa; a los 8 s aparece
+  un aviso discreto «Si no ves el canal, pulsa Atrás para volver».
 
 Archivos
 --------
-- MiRincon-LG-webOS-v1.0.0.ipk : la app para teles LG con webOS. Se descarga en
-  https://github.com/edukucy-boop/mi-rincon/releases/latest
-  No se actualiza con el botón de Ajustes de la app de Fire TV / Android TV:
-  hay que instalar manualmente el nuevo IPK.
-- app/ : código fuente (index.html, css, js, iconos, appinfo.json).
+- app/ : código fuente de la app web (index.html, css, js, iconos, appinfo.json, tdt_tv.json).
+  - js/tdt.js: análisis de tdt_tv.json, filas y vista curada.
+  - js/official.js: resolución de Atresmedia/Mediaset y puente con el servicio de webOS.
+  - js/tdt_fallback.js: copia de tdt_tv.json embebida para arrancar desde file://.
+  - js/hls.min.js: hls.js (Apache-2.0, ver LICENSE-hls.js.txt).
+- service/com.mirincon.webos.proxy/ : servicio local Node (webos-service) para Mediaset.
+- empaquetar.ps1 : empaqueta app + service.
 
-Para volver a empaquetar, desde esta carpeta con la CLI oficial de webOS instalada:
-      ares-package app -o .
+Cómo empaquetar
+---------------
+Con la CLI oficial de webOS instalada (npm install -g @webos-tools/cli), desde esta carpeta:
+      ares-package app service -o .
+También se puede ejecutar:
+      .\empaquetar.ps1
+El paquete incluye la app y el servicio; sin service/ los canales de Mediaset no se
+podrán reproducir aunque el resto de la app funcione.
 
 Cómo instalarla en una tele LG de verdad
 ----------------------------------------
@@ -40,8 +73,8 @@ Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Develo
    Elige "add", nombre "lgtele", IP de la tele, puerto 9922, usuario "prisoner".
 4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
       ares-novacom --device lgtele --getkey
-5. Instala y abre la app:
-      ares-install --device lgtele "MiRincon-LG-webOS-v1.0.0.ipk"
+5. Instala y abre la app (cambia el nombre del IPK por el generado):
+      ares-install --device lgtele "com.mirincon.webos_1.1.0_all.ipk"
       ares-launch --device lgtele com.mirincon.webos
 
 Importante: el Modo Desarrollador caduca

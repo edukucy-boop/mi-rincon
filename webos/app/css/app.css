@@ -3,11 +3,17 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; c
   font-family: "LG Smart UI", "Segoe UI", Roboto, Arial, sans-serif; }
 .hidden { display: none !important; }
 
-#home { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
+#home, #settings { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; }
 header { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 36px 80px 10px; }
 header .logo { width: 110px; height: 110px; border-radius: 22px; margin-right: 28px; }
+header .brand, .brand { -webkit-flex: 1; flex: 1; min-width: 0; }
 h1 { font-size: 60px; font-weight: 700; letter-spacing: 1px; }
 .sub { font-size: 28px; color: #b0b0b0; margin-top: 4px; }
+
+.headerBtn { -webkit-flex: 0 0 auto; flex: 0 0 auto; font-family: inherit; font-size: 30px; padding: 14px 34px;
+  border-radius: 14px; border: 4px solid transparent; background: #1a1a1d; color: #f2f2f2; outline: none; cursor: pointer; }
+.headerBtn.focused { border-color: #e0202a; background: #26262b; -webkit-transform: scale(1.04); transform: scale(1.04);
+  box-shadow: 0 0 0 4px rgba(224,32,42,.35), 0 10px 30px rgba(0,0,0,.6); }
 
 main { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; position: relative; padding: 10px 0 0; }
 .row { margin-bottom: 18px; }
@@ -22,15 +28,32 @@ main { -webkit-flex: 1; flex: 1; min-height: 0; overflow: hidden; position: rela
 .card .pic img { max-width: 100%; max-height: 100%; }
 .card .ini { font-size: 34px; font-weight: 700; color: #ddd; }
 .card .name { font-size: 24px; margin-top: 10px; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.card .badge { position: absolute; top: 7px; right: 9px; font-size: 15px; line-height: 1; padding: 4px 7px; border-radius: 6px;
+  background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.25); color: #e6e6e6; letter-spacing: .2px; }
 .card.focused { border-color: #e0202a; -webkit-transform: scale(1.08); transform: scale(1.08); background: #26262b;
   box-shadow: 0 0 0 4px rgba(224,32,42,.35), 0 10px 30px rgba(0,0,0,.6); }
 footer { -webkit-flex: 0 0 auto; flex: 0 0 auto; background: #0a0a0a; padding: 8px 80px 26px; font-size: 24px; color: #8a8a8a; }
 
+.settingsHeader { padding: 60px 80px 20px; }
+.settingsMain { overflow: auto; padding: 10px 80px 20px; }
+.setting { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between;
+  max-width: 1500px; background: #1a1a1d; border: 4px solid transparent; border-radius: 16px; padding: 28px 36px; margin-bottom: 20px;
+  outline: none; cursor: pointer; -webkit-transition: -webkit-transform .12s; transition: transform .12s; }
+.setting.focused { border-color: #e0202a; background: #26262b; -webkit-transform: scale(1.015); transform: scale(1.015);
+  box-shadow: 0 0 0 4px rgba(224,32,42,.35), 0 10px 30px rgba(0,0,0,.6); }
+.settingInfo { -webkit-flex: 1; flex: 1; min-width: 0; padding-right: 30px; }
+.settingTitle { font-size: 34px; font-weight: 600; }
+.settingDesc { font-size: 24px; color: #a8a8a8; margin-top: 8px; }
+.settingValue { -webkit-flex: 0 0 auto; flex: 0 0 auto; font-size: 30px; font-weight: 700; color: #e6e6e6; }
+
 #player { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; }
 #video { width: 100%; height: 100%; background: #000; }
+.frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; background: #000; z-index: 1; }
 .osd { position: absolute; top: 40px; left: 60px; font-size: 40px; font-weight: 600; padding: 12px 28px; border-radius: 12px;
-  background: rgba(0,0,0,.6); -webkit-transition: opacity .6s; transition: opacity .6s; }
+  background: rgba(0,0,0,.6); -webkit-transition: opacity .6s; transition: opacity .6s; z-index: 3; }
 .osd.fade { opacity: 0; }
+.frameWarn { position: absolute; left: 50%; bottom: 54px; -webkit-transform: translateX(-50%); transform: translateX(-50%); z-index: 4;
+  max-width: 80%; text-align: center; font-size: 26px; color: #ededed; background: rgba(0,0,0,.72); padding: 14px 26px; border-radius: 12px; }
 
 .overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.78); display: -webkit-flex; display: flex;
   -webkit-flex-direction: column; flex-direction: column; -webkit-align-items: center; align-items: center; -webkit-justify-content: center; justify-content: center;
