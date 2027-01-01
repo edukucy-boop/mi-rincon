@@ -1,4 +1,4 @@
-Mi Rincón para LG webOS — versión 1.4.0
+Mi Rincón para LG webOS — versión 1.4.1
 =======================================
 
 Qué es
@@ -248,7 +248,7 @@ Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Develo
 4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
       ares-novacom --device lgtele --getkey
 5. Instala y abre la app (cambia el nombre del IPK por el generado):
-      ares-install --device lgtele "com.mirincon.webos_1.4.0_all.ipk"
+      ares-install --device lgtele "com.mirincon.webos_1.4.1_all.ipk"
       ares-launch --device lgtele com.mirincon.webos
 
 Importante: el Modo Desarrollador caduca

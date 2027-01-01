@@ -1,4 +1,4 @@
-/* Mi Rincón webOS 1.4.0 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
+/* Mi Rincón webOS 1.4.1 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
    catálogo TMDB con ficha de detalle, TDT curada, Ajustes completos, lista de
    fuentes de Torrentio, resolución con Real-Debrid/AllDebrid y reproductor HTML5.
    JavaScript ES5/ES6 básico para Chromium 68+ (sin optional chaining, ?? ni replaceAll). */
@@ -105,6 +105,8 @@
   var INVALID_KEY_TEXT = "La clave de TMDB no es válida. Revísala en Ajustes.";
   var RD_NO_SERVICE_TEXT = "Real-Debrid necesita el servicio interno de la app, disponible en la tele LG.";
   var AD_NO_SERVICE_TEXT = "AllDebrid necesita el servicio interno de la app, disponible en la tele LG.";
+  var DEBRID_POLL_MAX_FAILURES = 3;
+  var DEBRID_CONNECT_TIMEOUT_MS = 30000;
   var NO_DEBRID_TEXT = "Para reproducir películas y series conecta Real-Debrid o AllDebrid en Ajustes.";
   var NO_IMDB_TEXT = "No hay identificador para buscar fuentes.";
   var SEARCHING_SOURCES_TEXT = "Buscando fuentes…";
@@ -1486,6 +1488,22 @@
 
   // ---------- Real-Debrid: flujo de código de dispositivo ----------
 
+  function clearFlowTimers(flow) {
+    if (!flow) return;
+    if (flow.timer) {
+      clearTimeout(flow.timer);
+      flow.timer = null;
+    }
+    if (flow.expireTimer) {
+      clearTimeout(flow.expireTimer);
+      flow.expireTimer = null;
+    }
+    if (flow.connectTimer) {
+      clearTimeout(flow.connectTimer);
+      flow.connectTimer = null;
+    }
+  }
+
   function showRdOverlay(codeData) {
     rdUserCodeEl.textContent = String(codeData.user_code || "");
     rdCodeStatus.textContent = "Esperando autorización…";
@@ -1499,10 +1517,8 @@
   function finishRdFlow() {
     if (rdFlow) {
       rdFlow.cancelled = true;
-      if (rdFlow.timer) {
-        clearTimeout(rdFlow.timer);
-        rdFlow.timer = null;
-      }
+      rdFlow.done = true;
+      clearFlowTimers(rdFlow);
       rdFlow = null;
     }
     if (rdCodeEl) hide(rdCodeEl);
@@ -1514,66 +1530,111 @@
   }
 
   function showRdExpired(flow) {
-    if (!flow || flow.cancelled || rdFlow !== flow) return;
-    flow.timer = null;
+    if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
+    flow.done = true;
+    clearFlowTimers(flow);
     rdCodeStatus.textContent = "El código ha caducado. Vuelve a intentarlo.";
   }
 
+  function showRdError(flow, message) {
+    if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
+    flow.done = true;
+    clearFlowTimers(flow);
+    rdCodeStatus.textContent = message;
+  }
+
+  function failRdStart(flow, message) {
+    if (!flow || flow.cancelled || rdFlow !== flow) return;
+    flow.cancelled = true;
+    clearFlowTimers(flow);
+    rdFlow = null;
+    showSettingsToast(message, 7000);
+  }
+
+  function scheduleRdPoll(flow) {
+    if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
+    if (Date.now() >= flow.deadline) {
+      showRdExpired(flow);
+      return;
+    }
+    var wait = Math.min(flow.interval, Math.max(500, flow.deadline - Date.now()));
+    flow.timer = setTimeout(function () { pollRdFlow(flow); }, wait);
+  }
+
+  function registerRdFailure(flow, message) {
+    if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
+    flow.failCount = (flow.failCount || 0) + 1;
+    if (flow.failCount >= DEBRID_POLL_MAX_FAILURES) {
+      showRdError(flow, message);
+      return;
+    }
+    scheduleRdPoll(flow);
+  }
+
   function completeRdConnect(flow, creds) {
+    if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
     var clientId = creds.client_id;
     var clientSecret = creds.client_secret;
     rdCodeStatus.textContent = "Conectando…";
+    if (flow.expireTimer) {
+      clearTimeout(flow.expireTimer);
+      flow.expireTimer = null;
+    }
+    if (flow.connectTimer) clearTimeout(flow.connectTimer);
+    flow.connectTimer = setTimeout(function () {
+      showRdError(flow, "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.");
+    }, DEBRID_CONNECT_TIMEOUT_MS);
     Rd.exchangeDeviceCode(clientId, clientSecret, flow.deviceCode).then(function (tokens) {
-      if (flow.cancelled || rdFlow !== flow) return null;
-      return Rd.fetchUser(tokens.access_token).then(function (user) {
-        if (flow.cancelled || rdFlow !== flow) return;
+      if (flow.cancelled || flow.done || rdFlow !== flow) return null;
+      if (!tokens || !tokens.access_token) throw new Error("token");
+      return Promise.resolve().then(function () {
+        return Rd.fetchUser(tokens.access_token);
+      }).then(function (user) {
+        return user || null;
+      }, function () {
+        return null;
+      }).then(function (user) {
+        if (flow.cancelled || flow.done || rdFlow !== flow) return;
         var session = Rd.buildSession(clientId, clientSecret, tokens, user);
         if (!Rd.saveSession(session)) {
-          rdCodeStatus.textContent = "No se pudo guardar la sesión de Real-Debrid.";
+          showRdError(flow, "No se pudo guardar la sesión de Real-Debrid.");
           return;
         }
-        syncDebridPrimaryStorage();
         finishRdFlow();
+        syncDebridPrimaryStorage();
         renderSettings("rdStatus");
         focusSettingById("rdStatus");
         showSettingsToast("Conectado como " + (session.username || "usuario"), 5000);
       });
     }, function () {
-      if (flow.cancelled || rdFlow !== flow) return;
-      rdCodeStatus.textContent = "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.";
+      showRdError(flow, "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.");
     }).then(null, function () {
-      if (flow.cancelled || rdFlow !== flow) return;
-      rdCodeStatus.textContent = "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.";
+      showRdError(flow, "No se pudo completar la conexión con Real-Debrid. Vuelve a intentarlo.");
     });
   }
 
   function pollRdFlow(flow) {
-    if (!flow || flow.cancelled || rdFlow !== flow) return;
+    if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
     flow.timer = null;
     if (Date.now() >= flow.deadline) {
       showRdExpired(flow);
       return;
     }
     Rd.checkDeviceCredentials(flow.deviceCode).then(function (res) {
-      if (flow.cancelled || rdFlow !== flow) return;
+      if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
       if (res && res.authorized && res.credentials) {
         completeRdConnect(flow, res.credentials);
         return;
       }
-      if (Date.now() >= flow.deadline) {
-        showRdExpired(flow);
+      if (res && typeof res.status === "number" && res.status >= 500) {
+        registerRdFailure(flow, "No se pudo comprobar la autorización con Real-Debrid. Vuelve a intentarlo.");
         return;
       }
-      var wait = Math.min(flow.interval, Math.max(500, flow.deadline - Date.now()));
-      flow.timer = setTimeout(function () { pollRdFlow(flow); }, wait);
+      flow.failCount = 0;
+      scheduleRdPoll(flow);
     }, function () {
-      if (flow.cancelled || rdFlow !== flow) return;
-      if (Date.now() >= flow.deadline) {
-        showRdExpired(flow);
-        return;
-      }
-      var wait = Math.min(flow.interval, Math.max(500, flow.deadline - Date.now()));
-      flow.timer = setTimeout(function () { pollRdFlow(flow); }, wait);
+      if (!flow || flow.cancelled || flow.done || rdFlow !== flow) return;
+      registerRdFailure(flow, "No se pudo comprobar la autorización con Real-Debrid. Vuelve a intentarlo.");
     });
   }
 
@@ -1581,45 +1642,38 @@
     if (!Rd || rdFlow || adFlow) return;
     var flow = {
       cancelled: false,
+      done: false,
       timer: null,
+      expireTimer: null,
+      connectTimer: null,
       deadline: 0,
       interval: 5000,
+      failCount: 0,
       deviceCode: ""
     };
     rdFlow = flow;
-    Official.startProxy().then(function (port) {
+    // No se exige que el arranque inicial del proxy funcione: apiRequest usará
+    // el comando Luna "request" o el fetch directo como alternativas.
+    Rd.requestDeviceCode().then(function (codeData) {
       if (flow.cancelled || rdFlow !== flow) return;
-      if (!port) {
-        rdFlow = null;
-        showSettingsToast(RD_NO_SERVICE_TEXT, 7000);
+      if (!codeData || !codeData.device_code || !codeData.user_code) {
+        failRdStart(flow, "No se pudo iniciar la conexión con Real-Debrid. Revisa la conexión.");
         return;
       }
-      return Rd.requestDeviceCode().then(function (codeData) {
-        if (flow.cancelled || rdFlow !== flow) return;
-        if (!codeData || !codeData.device_code || !codeData.user_code) {
-          rdFlow = null;
-          showSettingsToast("No se pudo iniciar la conexión con Real-Debrid. Revisa la conexión.", 7000);
-          return;
-        }
-        flow.deviceCode = String(codeData.device_code);
-        var intervalSec = parseInt(codeData.interval, 10);
-        if (isNaN(intervalSec) || intervalSec < 1) intervalSec = 5;
-        flow.interval = intervalSec * 1000;
-        var expiresSec = parseInt(codeData.expires_in, 10);
-        if (isNaN(expiresSec) || expiresSec < 1) expiresSec = 600;
-        flow.deadline = Date.now() + expiresSec * 1000;
-        showRdOverlay(codeData);
-        flow.timer = setTimeout(function () { pollRdFlow(flow); }, flow.interval);
-      }, function (err) {
-        if (flow.cancelled || rdFlow !== flow) return;
-        rdFlow = null;
-        if (err && err.code === "no_service") showSettingsToast(RD_NO_SERVICE_TEXT, 7000);
-        else showSettingsToast("No se pudo iniciar la conexión con Real-Debrid. Revisa la conexión.", 7000);
-      });
-    }, function () {
+      flow.deviceCode = String(codeData.device_code);
+      var intervalSec = parseInt(codeData.interval, 10);
+      if (isNaN(intervalSec) || intervalSec < 1) intervalSec = 5;
+      flow.interval = intervalSec * 1000;
+      var expiresSec = parseInt(codeData.expires_in, 10);
+      if (isNaN(expiresSec) || expiresSec < 1) expiresSec = 600;
+      flow.deadline = Date.now() + expiresSec * 1000;
+      showRdOverlay(codeData);
+      flow.expireTimer = setTimeout(function () { showRdExpired(flow); }, expiresSec * 1000);
+      flow.timer = setTimeout(function () { pollRdFlow(flow); }, flow.interval);
+    }, function (err) {
       if (flow.cancelled || rdFlow !== flow) return;
-      rdFlow = null;
-      showSettingsToast(RD_NO_SERVICE_TEXT, 7000);
+      if (err && err.code === "no_service") failRdStart(flow, RD_NO_SERVICE_TEXT);
+      else failRdStart(flow, "No se pudo iniciar la conexión con Real-Debrid. Revisa la conexión.");
     });
   }
 
@@ -1655,10 +1709,8 @@
   function finishAdFlow() {
     if (adFlow) {
       adFlow.cancelled = true;
-      if (adFlow.timer) {
-        clearTimeout(adFlow.timer);
-        adFlow.timer = null;
-      }
+      adFlow.done = true;
+      clearFlowTimers(adFlow);
       adFlow = null;
     }
     if (adCodeEl) hide(adCodeEl);
@@ -1670,63 +1722,117 @@
   }
 
   function showAdExpired(flow) {
-    if (!flow || flow.cancelled || adFlow !== flow) return;
-    flow.timer = null;
+    if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
+    flow.done = true;
+    clearFlowTimers(flow);
     adCodeStatus.textContent = "El PIN ha caducado. Vuelve a intentarlo.";
   }
 
+  function showAdError(flow, message) {
+    if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
+    flow.done = true;
+    clearFlowTimers(flow);
+    adCodeStatus.textContent = message;
+  }
+
+  function failAdStart(flow, message) {
+    if (!flow || flow.cancelled || adFlow !== flow) return;
+    flow.cancelled = true;
+    clearFlowTimers(flow);
+    adFlow = null;
+    showSettingsToast(message, 7000);
+  }
+
+  function scheduleAdPoll(flow) {
+    if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
+    if (Date.now() >= flow.deadline) {
+      showAdExpired(flow);
+      return;
+    }
+    var wait = Math.min(flow.interval, Math.max(500, flow.deadline - Date.now()));
+    flow.timer = setTimeout(function () { pollAdFlow(flow); }, wait);
+  }
+
+  function registerAdFailure(flow, message) {
+    if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
+    flow.failCount = (flow.failCount || 0) + 1;
+    if (flow.failCount >= DEBRID_POLL_MAX_FAILURES) {
+      showAdError(flow, message);
+      return;
+    }
+    scheduleAdPoll(flow);
+  }
+
   function completeAdConnect(flow, apikey) {
+    if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
     adCodeStatus.textContent = "Conectando…";
+    if (flow.expireTimer) {
+      clearTimeout(flow.expireTimer);
+      flow.expireTimer = null;
+    }
+    if (flow.connectTimer) clearTimeout(flow.connectTimer);
+    flow.connectTimer = setTimeout(function () {
+      showAdError(flow, "No se pudo completar la conexión con AllDebrid. Vuelve a intentarlo.");
+    }, DEBRID_CONNECT_TIMEOUT_MS);
     Ad.fetchUser(apikey).then(function (user) {
-      if (flow.cancelled || adFlow !== flow) return;
+      return user || null;
+    }, function () {
+      return null;
+    }).then(function (user) {
+      if (flow.cancelled || flow.done || adFlow !== flow) return;
       var session = Ad.buildSession(apikey, user);
       if (!Ad.saveSession(session)) {
-        adCodeStatus.textContent = "No se pudo guardar la sesión de AllDebrid.";
+        showAdError(flow, "No se pudo guardar la sesión de AllDebrid.");
         return;
       }
-      syncDebridPrimaryStorage();
       finishAdFlow();
+      syncDebridPrimaryStorage();
       renderSettings("adStatus");
       focusSettingById("adStatus");
       showSettingsToast("Conectado como " + (session.username || "usuario"), 5000);
-    }, function () {
-      if (flow.cancelled || adFlow !== flow) return;
-      adCodeStatus.textContent = "No se pudo completar la conexión con AllDebrid. Vuelve a intentarlo.";
     }).then(null, function () {
-      if (flow.cancelled || adFlow !== flow) return;
-      adCodeStatus.textContent = "No se pudo completar la conexión con AllDebrid. Vuelve a intentarlo.";
+      showAdError(flow, "No se pudo completar la conexión con AllDebrid. Vuelve a intentarlo.");
     });
   }
 
   function pollAdFlow(flow) {
-    if (!flow || flow.cancelled || adFlow !== flow) return;
+    if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
     flow.timer = null;
     if (Date.now() >= flow.deadline) {
       showAdExpired(flow);
       return;
     }
     Ad.checkPin(flow.pin, flow.check).then(function (res) {
-      if (flow.cancelled || adFlow !== flow) return;
-      if (res && res.expired) {
+      if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
+      if (!res) {
+        registerAdFailure(flow, "No se pudo comprobar el PIN de AllDebrid. Vuelve a intentarlo.");
+        return;
+      }
+      if (res.expired || res.code === "PIN_EXPIRED" || res.code === "PIN_EXPIRATION") {
         showAdExpired(flow);
         return;
       }
-      if (res && res.activated && res.apikey) {
+      if (res.code === "PIN_INVALID") {
+        showAdError(flow, "El PIN no es válido. Vuelve a intentarlo.");
+        return;
+      }
+      if (res.code) {
+        showAdError(flow, "No se pudo comprobar el PIN (" + String(res.code) + "). Vuelve a intentarlo.");
+        return;
+      }
+      if (res.activated && res.apikey) {
         completeAdConnect(flow, res.apikey);
         return;
       }
-      if (Date.now() >= flow.deadline) {
-        showAdExpired(flow);
+      if (typeof res.status === "number" && res.status >= 400) {
+        registerAdFailure(flow, "No se pudo comprobar el PIN de AllDebrid. Vuelve a intentarlo.");
         return;
       }
-      flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
+      flow.failCount = 0;
+      scheduleAdPoll(flow);
     }, function () {
-      if (flow.cancelled || adFlow !== flow) return;
-      if (Date.now() >= flow.deadline) {
-        showAdExpired(flow);
-        return;
-      }
-      flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
+      if (!flow || flow.cancelled || flow.done || adFlow !== flow) return;
+      registerAdFailure(flow, "No se pudo comprobar el PIN de AllDebrid. Vuelve a intentarlo.");
     });
   }
 
@@ -1734,45 +1840,38 @@
     if (!Ad || adFlow || rdFlow) return;
     var flow = {
       cancelled: false,
+      done: false,
       timer: null,
+      expireTimer: null,
+      connectTimer: null,
       deadline: 0,
       interval: 5000,
+      failCount: 0,
       pin: "",
       check: ""
     };
     adFlow = flow;
-    Official.startProxy().then(function (port) {
+    // No se exige que el arranque inicial del proxy funcione: apiRequest usará
+    // el comando Luna "request" o el fetch directo como alternativas.
+    Ad.requestPin().then(function (pinData) {
       if (flow.cancelled || adFlow !== flow) return;
-      if (!port) {
-        adFlow = null;
-        showSettingsToast(AD_NO_SERVICE_TEXT, 7000);
+      if (!pinData || !pinData.pin || !pinData.check) {
+        failAdStart(flow, "No se pudo iniciar la conexión con AllDebrid. Revisa la conexión.");
         return;
       }
-      return Ad.requestPin().then(function (pinData) {
-        if (flow.cancelled || adFlow !== flow) return;
-        if (!pinData || !pinData.pin || !pinData.check) {
-          adFlow = null;
-          showSettingsToast("No se pudo iniciar la conexión con AllDebrid. Revisa la conexión.", 7000);
-          return;
-        }
-        flow.pin = String(pinData.pin);
-        flow.check = String(pinData.check);
-        flow.interval = 5000;
-        var expiresSec = parseInt(pinData.expires_in, 10);
-        if (isNaN(expiresSec) || expiresSec < 1) expiresSec = 600;
-        flow.deadline = Date.now() + expiresSec * 1000;
-        showAdOverlay(pinData);
-        flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
-      }, function (err) {
-        if (flow.cancelled || adFlow !== flow) return;
-        adFlow = null;
-        if (err && err.code === "no_service") showSettingsToast(AD_NO_SERVICE_TEXT, 7000);
-        else showSettingsToast("No se pudo iniciar la conexión con AllDebrid. Revisa la conexión.", 7000);
-      });
-    }, function () {
+      flow.pin = String(pinData.pin);
+      flow.check = String(pinData.check);
+      flow.interval = 5000;
+      var expiresSec = parseInt(pinData.expires_in, 10);
+      if (isNaN(expiresSec) || expiresSec < 1) expiresSec = 600;
+      flow.deadline = Date.now() + expiresSec * 1000;
+      showAdOverlay(pinData);
+      flow.expireTimer = setTimeout(function () { showAdExpired(flow); }, expiresSec * 1000);
+      flow.timer = setTimeout(function () { pollAdFlow(flow); }, flow.interval);
+    }, function (err) {
       if (flow.cancelled || adFlow !== flow) return;
-      adFlow = null;
-      showSettingsToast(AD_NO_SERVICE_TEXT, 7000);
+      if (err && err.code === "no_service") failAdStart(flow, AD_NO_SERVICE_TEXT);
+      else failAdStart(flow, "No se pudo iniciar la conexión con AllDebrid. Revisa la conexión.");
     });
   }
 

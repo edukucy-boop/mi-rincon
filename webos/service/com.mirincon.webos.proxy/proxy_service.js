@@ -22,9 +22,20 @@ var RD_ALLOWED_HOSTS = {
   "api.alldebrid.com": true
 };
 var MAX_RD_BODY_BYTES = 64 * 1024;
+var MAX_RD_RESPONSE_BYTES = 2 * 1024 * 1024;
 var RD_TIMEOUT_MS = 25000;
+var ACTIVITY_TIMEOUT_SECONDS = 60;
 
 var service = new Service(SERVICE_NAME);
+
+function touchActivity() {
+  try {
+    if (service && service.activityManager) {
+      service.activityManager.idleTimeout = ACTIVITY_TIMEOUT_SECONDS;
+    }
+  } catch (e) {}
+}
+touchActivity();
 
 var allowedHosts = { "directos.mediasetinfinity.es": true };
 var server = null;
@@ -180,6 +191,18 @@ function sendRdText(res, status, text) {
   } catch (e) {}
 }
 
+function sendRdRaw(res, status, contentType, text) {
+  var body = Buffer.from ? Buffer.from(String(text || ""), "utf8") : new Buffer(String(text || ""), "utf8");
+  var headers = rdCorsHeaders({
+    "Content-Type": contentType || "application/json; charset=utf-8",
+    "Content-Length": body.length
+  });
+  try {
+    res.writeHead(status, headers);
+    res.end(body);
+  } catch (e) {}
+}
+
 function isRdUrlAllowed(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return false;
   var parsed;
@@ -203,6 +226,104 @@ function rdServiceName(hostname) {
   return "Real-Debrid";
 }
 
+function headerValue(headers, lowerName) {
+  if (!headers) return "";
+  for (var k in headers) {
+    if (Object.prototype.hasOwnProperty.call(headers, k) && String(k).toLowerCase() === lowerName) {
+      return headers[k];
+    }
+  }
+  return "";
+}
+
+function forwardRdRequest(method, target, inHeaders, body, callback) {
+  var targetParsed = urlMod.parse(target);
+  var targetHost = String(targetParsed.hostname || "").toLowerCase();
+  var serviceLabel = rdServiceName(targetHost);
+  var headers = {
+    "User-Agent": UA,
+    "Accept": "application/json"
+  };
+  if (inHeaders) {
+    var authValue = headerValue(inHeaders, "authorization");
+    var contentTypeValue = headerValue(inHeaders, "content-type");
+    if (authValue) {
+      headers["Authorization"] = String(authValue).replace(/[\r\n]/g, "");
+    }
+    if (contentTypeValue) {
+      headers["Content-Type"] = String(contentTypeValue).replace(/[\r\n]/g, "");
+    }
+  }
+  if (body && body.length) headers["Content-Length"] = body.length;
+  else if (method === "POST") headers["Content-Length"] = 0;
+
+  var settled = false;
+  function finish(errStatus, errText, result) {
+    if (settled) return;
+    settled = true;
+    callback(errStatus, errText, result);
+  }
+
+  var upReq;
+  try {
+    upReq = https.request({
+      protocol: "https:",
+      hostname: targetHost,
+      port: 443,
+      path: targetParsed.path || "/",
+      method: method,
+      headers: headers
+    }, function (upRes) {
+      if (settled) {
+        try { upRes.resume(); } catch (e) {}
+        return;
+      }
+      var status = upRes.statusCode || 0;
+      var contentType = String(upRes.headers["content-type"] || "application/json; charset=utf-8");
+      var chunks = [];
+      var total = 0;
+      upRes.on("data", function (chunk) {
+        if (settled) return;
+        total += chunk.length;
+        if (total > MAX_RD_RESPONSE_BYTES) {
+          try { upRes.destroy(); } catch (e2) {}
+          finish(502, "Respuesta demasiado grande", null);
+          return;
+        }
+        chunks.push(chunk);
+      });
+      upRes.on("end", function () {
+        if (settled) return;
+        var buf = Buffer.concat(chunks);
+        finish(null, null, {
+          status: status,
+          contentType: contentType,
+          text: buf.toString("utf8")
+        });
+      });
+      upRes.on("error", function () {
+        finish(502, "No se pudo conectar con " + serviceLabel, null);
+      });
+    });
+  } catch (e3) {
+    finish(502, "No se pudo conectar con " + serviceLabel, null);
+    return;
+  }
+
+  upReq.on("error", function () {
+    finish(502, "No se pudo conectar con " + serviceLabel, null);
+  });
+  upReq.setTimeout(RD_TIMEOUT_MS, function () {
+    try { upReq.abort(); } catch (e4) {}
+    finish(504, "Tiempo de espera agotado", null);
+  });
+  try {
+    upReq.end(body && body.length ? body : undefined);
+  } catch (e5) {
+    finish(502, "No se pudo conectar con " + serviceLabel, null);
+  }
+}
+
 function handleRdRequest(req, res, parsedReq) {
   if (req.method === "OPTIONS") {
     try {
@@ -224,79 +345,15 @@ function handleRdRequest(req, res, parsedReq) {
     sendRdText(res, 403, "URL no permitida");
     return;
   }
-  var targetParsed = urlMod.parse(target);
-  var targetHost = String(targetParsed.hostname || "").toLowerCase();
-  var serviceLabel = rdServiceName(targetHost);
 
   function forward(body) {
-    var headers = {
-      "User-Agent": UA,
-      "Accept": "application/json"
-    };
-    if (req.headers) {
-      if (req.headers.authorization) {
-        headers["Authorization"] = String(req.headers.authorization).replace(/[\r\n]/g, "");
+    forwardRdRequest(req.method, target, req.headers, body, function (errStatus, errText, result) {
+      if (errStatus) {
+        sendRdText(res, errStatus, errText);
+        return;
       }
-      if (req.headers["content-type"]) {
-        headers["Content-Type"] = String(req.headers["content-type"]).replace(/[\r\n]/g, "");
-      }
-    }
-    if (body && body.length) headers["Content-Length"] = body.length;
-    else if (req.method === "POST") headers["Content-Length"] = 0;
-
-    var settled = false;
-    function fail(status, msg) {
-      if (settled) return;
-      settled = true;
-      sendRdText(res, status, msg);
-    }
-
-    var upReq;
-    try {
-      upReq = https.request({
-        protocol: "https:",
-        hostname: targetHost,
-        port: 443,
-        path: targetParsed.path || "/",
-        method: req.method,
-        headers: headers
-      }, function (upRes) {
-        if (settled) {
-          try { upRes.resume(); } catch (e) {}
-          return;
-        }
-        settled = true;
-        var status = upRes.statusCode || 0;
-        var outHeaders = rdCorsHeaders({});
-        outHeaders["Content-Type"] = String(upRes.headers["content-type"] || "application/json; charset=utf-8");
-        if (upRes.headers["content-length"]) {
-          outHeaders["Content-Length"] = upRes.headers["content-length"];
-        }
-        try {
-          res.writeHead(status, outHeaders);
-        } catch (e2) {}
-        upRes.on("error", function () {
-          try { res.end(); } catch (e3) {}
-        });
-        upRes.pipe(res);
-      });
-    } catch (e4) {
-      fail(502, "No se pudo conectar con " + serviceLabel);
-      return;
-    }
-
-    upReq.on("error", function () {
-      fail(502, "No se pudo conectar con " + serviceLabel);
+      sendRdRaw(res, result.status, result.contentType, result.text);
     });
-    upReq.setTimeout(RD_TIMEOUT_MS, function () {
-      try { upReq.abort(); } catch (e5) {}
-      fail(504, "Tiempo de espera agotado");
-    });
-    try {
-      upReq.end(body && body.length ? body : undefined);
-    } catch (e6) {
-      fail(502, "No se pudo conectar con " + serviceLabel);
-    }
   }
 
   if (req.method === "POST") {
@@ -326,6 +383,70 @@ function handleRdRequest(req, res, parsedReq) {
   } else {
     forward(null);
   }
+}
+
+function lunaPayloadOf(message) {
+  if (!message) return null;
+  var payload = message.payload !== undefined ? message.payload : message;
+  if (typeof payload === "string") {
+    try { payload = JSON.parse(payload); } catch (e) { return null; }
+  }
+  return payload && typeof payload === "object" ? payload : null;
+}
+
+function respondLuna(message, obj) {
+  try {
+    if (message && typeof message.respond === "function") message.respond(obj);
+  } catch (e) {}
+}
+
+function handleLunaRequest(message) {
+  touchActivity();
+  var payload = lunaPayloadOf(message);
+  if (!payload) {
+    respondLuna(message, { returnValue: false, status: 400, errorText: "Petición no válida" });
+    return;
+  }
+  var method = String(payload.method || "GET").toUpperCase();
+  if (method !== "GET" && method !== "POST") {
+    respondLuna(message, { returnValue: false, status: 405, errorText: "Método no permitido" });
+    return;
+  }
+  var target = payload.url;
+  if (!target || typeof target !== "string") {
+    respondLuna(message, { returnValue: false, status: 400, errorText: "Falta la URL" });
+    return;
+  }
+  if (!isRdUrlAllowed(target)) {
+    respondLuna(message, { returnValue: false, status: 403, errorText: "URL no permitida" });
+    return;
+  }
+  var headers = payload.headers && typeof payload.headers === "object" ? payload.headers : {};
+  var body = null;
+  if (typeof payload.body === "string") {
+    body = Buffer.from ? Buffer.from(payload.body, "utf8") : new Buffer(payload.body, "utf8");
+    if (body.length > MAX_RD_BODY_BYTES) {
+      respondLuna(message, { returnValue: false, status: 413, errorText: "Cuerpo demasiado grande" });
+      return;
+    }
+  }
+  forwardRdRequest(method, target, headers, body, function (errStatus, errText, result) {
+    if (errStatus) {
+      respondLuna(message, {
+        returnValue: true,
+        status: errStatus,
+        contentType: "text/plain; charset=utf-8",
+        text: String(errText || "")
+      });
+      return;
+    }
+    respondLuna(message, {
+      returnValue: true,
+      status: result.status,
+      contentType: result.contentType,
+      text: result.text
+    });
+  });
 }
 
 function handleProxyGet(req, res, targetUrl, referer, redirectsLeft) {
@@ -572,6 +693,7 @@ function startProxy(cb) {
 }
 
 service.register("start", function (message) {
+  touchActivity();
   startProxy(function (err, port) {
     if (err) {
       message.respond({ returnValue: false, errorText: String(err.message || err) });
@@ -579,6 +701,10 @@ service.register("start", function (message) {
       message.respond({ returnValue: true, port: port });
     }
   });
+});
+
+service.register("request", function (message) {
+  handleLunaRequest(message);
 });
 
 module.exports = {

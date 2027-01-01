@@ -86,49 +86,33 @@
     return String(session.apikey);
   }
 
-  /** Petición a AllDebrid a través del servicio local /rd. */
+  function isRepeatableRequest(method, url) {
+    var m = String(method || "GET").toUpperCase();
+    if (m !== "POST") return true;
+    if (url.indexOf("https://api.real-debrid.com/oauth/v2/token") === 0) return true;
+    if (url.indexOf("https://api.alldebrid.com/v4/pin/check") === 0) return true;
+    if (url.indexOf("https://api.alldebrid.com/v4.1/pin/check") === 0) return true;
+    return false;
+  }
+
+  /** Petición a AllDebrid: reactiva el servicio Luna antes de cada petición y usa
+   * proxy local, comando Luna "request" o fetch directo (solo hosts oficiales). */
   function apiRequest(targetUrl, options) {
     options = options || {};
     var official = getOfficial();
-    if (!official || typeof official.startProxy !== "function") {
+    if (!official || typeof official.requestDebrid !== "function") {
       return Promise.reject(makeError(NO_SERVICE, 0, "no_service"));
     }
-    return official.startProxy().then(function (port) {
-      if (!port) throw makeError(NO_SERVICE, 0, "no_service");
-      var proxyUrl = "http://127.0.0.1:" + port + "/rd?u=" + encodeURIComponent(targetUrl);
-      var fetchOpts = {
-        method: options.method || "GET",
-        headers: {},
-        cache: "no-store"
-      };
-      if (options.headers) {
-        for (var k in options.headers) {
-          if (hasOwn(options.headers, k)) fetchOpts.headers[k] = options.headers[k];
-        }
-      }
-      if (options.body !== undefined && options.body !== null) {
-        fetchOpts.body = options.body;
-      }
-      var timeoutMs = typeof options.timeoutMs === "number" ? options.timeoutMs : 15000;
-      return official.fetchWithTimeout(proxyUrl, fetchOpts, timeoutMs).then(function (resp) {
-        var status = resp && typeof resp.status === "number" ? resp.status : 0;
-        var textPromise;
-        try {
-          textPromise = resp && typeof resp.text === "function" ? resp.text() : Promise.resolve("");
-        } catch (e) {
-          textPromise = Promise.resolve("");
-        }
-        return Promise.resolve(textPromise).then(function (text) {
-          return {
-            status: status,
-            ok: status >= 200 && status < 300,
-            text: typeof text === "string" ? text : "",
-            data: parseJson(text)
-          };
-        }, function () {
-          return { status: status, ok: status >= 200 && status < 300, text: "", data: null };
-        });
-      });
+    var method = String(options.method || "GET").toUpperCase();
+    return official.requestDebrid(targetUrl, {
+      method: method,
+      headers: options.headers,
+      body: options.body,
+      timeoutMs: typeof options.timeoutMs === "number" ? options.timeoutMs : 15000,
+      repeatable: isRepeatableRequest(method, targetUrl)
+    }).then(null, function (err) {
+      if (err && err.code) throw err;
+      throw makeError("No se pudo conectar con AllDebrid", err && err.status ? err.status : 0, "network");
     });
   }
 
@@ -183,10 +167,12 @@
       if (code === "PIN_EXPIRED" || code === "PIN_EXPIRATION") {
         return { activated: false, apikey: "", expired: true, code: code, status: resp.status };
       }
-      var activated = data.activated;
-      if (activated === undefined && payload.activated !== undefined) activated = payload.activated;
-      var apikey = data.apikey || payload.apikey || "";
-      if (activated === true && apikey) {
+      var nested = data && data.data && typeof data.data === "object" ? data.data : null;
+      var src = nested || data;
+      var activatedRaw = src && src.activated !== undefined ? src.activated :
+        (data && data.activated !== undefined ? data.activated : payload.activated);
+      var apikey = (src && src.apikey) || (data && data.apikey) || payload.apikey || "";
+      if (toBool(activatedRaw) && apikey) {
         return { activated: true, apikey: String(apikey), expired: false, code: "", status: resp.status };
       }
       return {

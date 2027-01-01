@@ -9,6 +9,10 @@
         {
           "name": "start",
           "description": "Arranca el proxy local (si ya está arrancado no hace nada) y devuelve su puerto"
+        },
+        {
+          "name": "request",
+          "description": "Hace una petición GET o POST a la API de Real-Debrid o AllDebrid y devuelve estado y cuerpo por el bus Luna"
         }
       ]
     }
