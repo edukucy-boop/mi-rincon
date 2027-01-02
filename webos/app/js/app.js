@@ -1,4 +1,4 @@
-/* Mi Rincón webOS 1.4.1 — Pestañas Inicio | Series | Películas | TDT | Ajustes,
+/* Mi Rincón webOS 1.6.0 — Pestañas Buscar | Inicio | Series | Películas | TDT | Ajustes,
    catálogo TMDB con ficha de detalle, TDT curada, Ajustes completos, lista de
    fuentes de Torrentio, resolución con Real-Debrid/AllDebrid y reproductor HTML5.
    JavaScript ES5/ES6 básico para Chromium 68+ (sin optional chaining, ?? ni replaceAll). */
@@ -21,6 +21,9 @@
   var settingsMsg = document.getElementById("settingsMsg");
   var tmdbDialogEl = document.getElementById("tmdbDialog");
   var tmdbInput = document.getElementById("tmdbInput");
+  var tmdbDialogTitle = document.getElementById("tmdbDialogTitle");
+  var tmdbDialogDesc = document.getElementById("tmdbDialogDesc");
+  var searchInput = document.getElementById("searchInput");
   var tmdbMsg = document.getElementById("tmdbMsg");
   var tmdbSave = document.getElementById("tmdbSave");
   var tmdbSaveAnyway = document.getElementById("tmdbSaveAnyway");
@@ -29,6 +32,10 @@
   var rdUserCodeEl = document.getElementById("rdUserCode");
   var rdCodeStatus = document.getElementById("rdCodeStatus");
   var rdCodeCancel = document.getElementById("rdCodeCancel");
+  var traktCodeEl = document.getElementById("traktCode");
+  var traktUserCodeEl = document.getElementById("traktUserCode");
+  var traktCodeStatus = document.getElementById("traktCodeStatus");
+  var traktCodeCancel = document.getElementById("traktCodeCancel");
   var adCodeEl = document.getElementById("adCode");
   var adUserCodeEl = document.getElementById("adUserCode");
   var adCodeStatus = document.getElementById("adCodeStatus");
@@ -46,6 +53,7 @@
   var detailProviders = document.getElementById("detailProviders");
   var detailSources = document.getElementById("detailSources");
   var detailPlay = document.getElementById("detailPlay");
+  var detailList = document.getElementById("detailList");
   var detailMsg = document.getElementById("detailMsg");
   var seasonBox = document.getElementById("seasonBox");
   var seasonSelector = document.getElementById("seasonSelector");
@@ -73,6 +81,7 @@
   var streamInfo = document.getElementById("streamInfo");
   var streamName = document.getElementById("streamName");
   var streamTime = document.getElementById("streamTime");
+  var streamHint = document.getElementById("streamHint");
   var streamProgress = document.getElementById("streamProgress");
   var loadingEl = document.getElementById("loading");
   var loadingText = document.getElementById("loadingText");
@@ -91,10 +100,12 @@
   var Ad = window.MiRinconAllDebrid;
   var Sources = window.MiRinconSources;
   var Debrid = window.MiRinconDebrid;
+  var Trakt = window.MiRinconTrakt;
 
   var KEY_JSON = "mirincon_tdt_json";
   var KEY_SHOW_ALL = "mirincon_tdt_show_all";
   var KEY_SOURCE_LANG = "mirincon_source_lang";
+  var KEY_MAX_QUALITY = "mirincon_max_quality";
   var KEY_DEBRID_PRIMARY = "mirincon_debrid_primary";
   var TDT_JSON_URLS = [
     "https://www.tdtchannels.com/lists/tv.json",
@@ -115,14 +126,24 @@
   var NO_SPANISH_SOURCES_TEXT = "No hay fuentes en castellano. Puedes cambiar «Idioma al buscar fuentes» en Ajustes.";
   var RESOLVE_FAILED_TEXT = "No se pudo preparar esta fuente. Prueba con otra.";
   var PREPARING_PLAYBACK_TEXT = "Preparando reproducción…";
+  // Se muestra en Ajustes. Debe coincidir con appinfo.json (empaquetar.ps1 lo comprueba).
+  var APP_VERSION = "1.6.0";
   var STREAM_ERROR_TEXT = "Este archivo no se puede reproducir en esta tele. Prueba otra fuente.";
   var STREAM_INFO_HIDE_MS = 4000;
   var STREAM_LOAD_TIMEOUT_MS = 30000;
+  // Si la tele no puede abrir una fuente se prueban otras, hasta este total; en ellas se espera menos al debrid.
+  var MAX_SOURCE_ATTEMPTS = 4;
+  var NEXT_SOURCE_WAIT_MS = 10000;
   var SOURCE_FETCH_TIMEOUT_MS = 20000;
+  // Al retomar un vídeo, durante este tiempo Arriba lo empieza desde el principio.
+  var RESUME_HINT_MS = 12000;
+  var TRAKT_ROW_MAX = 20;
+  var TRAKT_RELOAD_MS = 5 * 60 * 1000;
   var TDT_ERROR_TITLE = "No se puede reproducir este canal";
   var TDT_ERROR_HINT = "Pulsa OK o Atrás para volver a la TDT";
   var STREAM_ERROR_TITLE = "No se puede reproducir este archivo";
   var STREAM_ERROR_HINT = "Pulsa OK o Atrás para volver a la lista de fuentes";
+  var MAX_QUALITY_VALUES = ["auto", "1080p", "4k"];
   var SOURCE_LANG_VALUES = ["quality", "spanish", "spanish_only"];
   var SOURCE_LANG_LABELS = {
     quality: "Calidad, luego castellano",
@@ -132,9 +153,10 @@
   var SOURCE_LANG_DEFAULT = "spanish";
 
   // ---------- Pestañas y estado general ----------
-  var tabOrder = ["home", "series", "movies", "tdt", "settings"];
+  var tabOrder = ["search", "home", "series", "movies", "tdt", "settings"];
   var tabMap = {};
   var tabLabels = {
+    search: "Buscar películas y series",
     home: "Catálogo de cine y series · TDT",
     series: "Series",
     movies: "Películas",
@@ -149,7 +171,7 @@
 
   var screen = "main";     // main | detail | player | exit
   var activeTab = "home";
-  var mainFocus = "tab";   // tab | content
+  var mainFocus = "tab";   // tab | content | input (cuadro del buscador)
 
   // ---------- TDT (fase 1) ----------
   var allRows = [];        // filas completas analizadas de tdt_tv.json
@@ -164,16 +186,24 @@
 
   // ---------- Ajustes: clave TMDB, Real-Debrid, AllDebrid e idioma de fuentes ----------
   var sourceLang = SOURCE_LANG_DEFAULT;
+  var maxQuality = "auto";
+  var tvInfo = { model: "", uhd: null }; // uhd: true, false o null si la tele no lo dice
   var tmdbBusy = false;
   var tmdbCheckToken = 0;
   var tmdbFocus = "input";
+  // El mismo cuadro sirve para la clave de TMDB y, en dos pasos, para la de Trakt: tmdb | traktId | traktSecret
+  var keyDialogMode = "tmdb";
+  var traktNewId = "";
   var rdFlow = null;
   var adFlow = null;
+  var traktFlow = null;
 
   // ---------- Catálogo TMDB ----------
-  var catalogCache = { home: null, series: null, movies: null };
-  var catalogLoadSeq = { home: 0, series: 0, movies: 0 };
+  var catalogCache = { home: null, series: null, movies: null, search: null };
+  var catalogLoadSeq = { home: 0, series: 0, movies: 0, search: 0 };
+  var searchTimer = null;
   var catalogPos = {
+    search: { r: 0, c: 0 },
     home: { r: 0, c: 0 },
     series: { r: 0, c: 0 },
     movies: { r: 0, c: 0 }
@@ -181,6 +211,19 @@
   var catalogRows = [];     // filas renderizadas actualmente
   var catalogUiMode = "none"; // none | loading | notice | error | rows
   var catalogStatusAction = null;
+
+  // ---------- Trakt ----------
+  var traktRows = [];           // «Continuar viendo» y «Mi lista de Trakt», delante de las filas de Inicio
+  var traktSeq = 0;
+  var traktLoadedAt = 0;
+  var traktDirty = false;       // se ha visto algo o ha cambiado la lista desde la última carga
+  var traktResume = {};         // clave del título -> porcentaje visto
+  var traktListed = null;       // clave de la lista -> true; null hasta que se carga
+  var traktListBusy = false;
+  var traktWatching = null;     // lo que se está viendo: { ref, playing, seen (ha llegado a verse) }
+  var homeShownRows = null;     // filas de Inicio tal como se pintaron, para conservar el foco
+  var traktShownRows = null;    // las filas de Trakt que hay pintadas
+  var resumeHintUntil = 0;
 
   // ---------- Ficha de detalle ----------
   var detailItem = null;
@@ -193,9 +236,10 @@
   var detailEpisodes = [];
   var detailEpisodeEls = [];
   var detailEpisodeIndex = 0;
-  var detailFocus = "sources"; // sources | play | season | episode
+  var detailFocus = "sources"; // sources | play | list | season | episode
   var detailOrigin = { tab: "home", r: 0, c: 0 };
   var detailMsgTimer = null;
+  var detailResumeUsed = false; // ya se ha colocado en el episodio a medias
 
   // ---------- Lista de fuentes (fase 4) ----------
   var sourcesContext = null;
@@ -208,6 +252,7 @@
   var sourcesToken = 0;
   var sourcesCurrentIndex = 0;
   var sourcesCurrentSource = null;
+  var sourcesTried = [];
   var sourcesReturnFocus = "sources";
   var sourcesReturnEpisodeIndex = 0;
 
@@ -485,6 +530,21 @@
     try { el.focus(); } catch (e) {}
   }
 
+  function isCatalogTab(tab) {
+    return tab === "home" || tab === "series" || tab === "movies" || tab === "search";
+  }
+
+  /** De la pestaña al contenido. En Buscar se entra siempre por el cuadro de texto. */
+  function enterContent() {
+    if (activeTab === "search" && getTmdbKey()) {
+      focusSearchInput();
+      return;
+    }
+    if (!canFocusContent()) return;
+    mainFocus = "content";
+    focusMainContent();
+  }
+
   function canFocusContent() {
     if (activeTab === "tdt") return tdtRows.length > 0;
     if (activeTab === "settings") return settingEls.length > 0;
@@ -519,6 +579,7 @@
     if (screen === "main" && tab !== "settings") {
       if (rdFlow) finishRdFlow();
       if (adFlow) finishAdFlow();
+      if (traktFlow) finishTraktFlow();
     }
     activeTab = tab;
     mainFocus = opts.focusContent ? "content" : "tab";
@@ -527,6 +588,8 @@
     hide(catalogView);
     hide(tdtView);
     hide(settingsView);
+    if (tab === "search") catalogView.classList.add("searching");
+    else catalogView.classList.remove("searching");
     if (tab === "tdt") {
       show(tdtView);
       if (!tdtRows.length) buildTdt();
@@ -537,7 +600,7 @@
     } else {
       show(catalogView);
     }
-    if (tab === "home" || tab === "series" || tab === "movies") {
+    if (isCatalogTab(tab)) {
       activateCatalogTab(tab);
     }
     if (mainFocus === "tab") focusTab(tab);
@@ -553,10 +616,7 @@
           switchTab(tabOrder[next], { focusContent: false });
         }
       } else if (dir === "down") {
-        if (canFocusContent()) {
-          mainFocus = "content";
-          focusMainContent();
-        }
+        enterContent();
       }
       return;
     }
@@ -617,10 +677,11 @@
   }
 
   function invalidateCatalog() {
-    catalogCache = { home: null, series: null, movies: null };
+    catalogCache = { home: null, series: null, movies: null, search: null };
     catalogLoadSeq.home++;
     catalogLoadSeq.series++;
     catalogLoadSeq.movies++;
+    catalogLoadSeq.search++;
     catalogUiMode = "none";
     catalogStatusAction = null;
     catalogRows = [];
@@ -631,7 +692,7 @@
 
   function reloadCatalogAfterKeyChange() {
     invalidateCatalog();
-    if (activeTab === "home" || activeTab === "series" || activeTab === "movies") {
+    if (isCatalogTab(activeTab)) {
       activateCatalogTab(activeTab);
     } else {
       // Precarga Inicio mientras el usuario sigue en Ajustes.
@@ -648,9 +709,87 @@
     var cached = catalogCache[tab];
     if (cached && cached.key === key) {
       showCatalogRows(cached.rows, tab);
+      if (tab === "home") refreshTrakt();
+      return;
+    }
+    if (tab === "search") {
+      runSearch(false);
       return;
     }
     loadCatalog(tab);
+  }
+
+  // ---------- Buscador ----------
+
+  function searchQuery() {
+    return String(searchInput.value || "").replace(/\s+/g, " ").replace(/^ | $/g, "");
+  }
+
+  function focusSearchInput() {
+    mainFocus = "input";
+    clearFocus();
+    searchInput.classList.add("focused");
+    try { searchInput.focus(); } catch (e) {}
+  }
+
+  /** Busca lo escrito. Con focusResults (OK en el teclado) el foco pasa al primer resultado. */
+  function runSearch(focusResults) {
+    clearTimeout(searchTimer);
+    var key = getTmdbKey();
+    if (!key) {
+      showCatalogStatus("notice", NO_KEY_TEXT, "Ir a la TDT", goToTdt);
+      return;
+    }
+    var query = searchQuery();
+    var seq = ++catalogLoadSeq.search;
+    if (query.length < 2) {
+      catalogCache.search = null;
+      showCatalogStatus("info", "Escribe al menos dos letras del título.", null, null);
+      return;
+    }
+    var cached = catalogCache.search;
+    if (cached && cached.key === key && cached.query === query) {
+      showCatalogRows(cached.rows, "search");
+      if (focusResults) focusCatalogCard(0, 0);
+      return;
+    }
+    catalogCache.search = null;
+    showCatalogStatus("loading", "Buscando…", null, null);
+    Tmdb.buildSearchRows(key, query, { timeoutMs: 15000 }).then(function (rows) {
+      if (seq !== catalogLoadSeq.search) return;
+      catalogPos.search = { r: 0, c: 0 };
+      if (rows.length) catalogCache.search = { key: key, query: query, rows: rows };
+      if (activeTab !== "search") return;
+      if (!rows.length) {
+        showCatalogStatus("info", "No hay resultados para «" + query + "».", null, null);
+        return;
+      }
+      showCatalogRows(rows, "search");
+      if (focusResults && screen === "main" && mainFocus === "input") focusCatalogCard(0, 0);
+    }, function (err) {
+      if (seq !== catalogLoadSeq.search || activeTab !== "search") return;
+      showCatalogStatus("error", err && err.status === 401 ? INVALID_KEY_TEXT : "No se pudo buscar. Comprueba tu conexión a internet.",
+        "Reintentar", function () { runSearch(false); });
+    });
+  }
+
+  /** Teclas con el cuadro del buscador enfocado. Devuelve true si la tecla ya está atendida. */
+  function searchInputKey(k) {
+    if (k === 461 || k === 27) {
+      switchTab("home", { focusContent: true });
+    } else if (k === 13) {
+      runSearch(true);
+    } else if (k === 38) {
+      focusTab("search");
+    } else if (k === 40) {
+      if (canFocusContent()) {
+        mainFocus = "content";
+        focusMainContent();
+      }
+    } else {
+      return false;
+    }
+    return true;
   }
 
   function loadCatalog(tab) {
@@ -660,6 +799,7 @@
       showCatalogStatus("notice", NO_KEY_TEXT, "Ir a la TDT", goToTdt);
       return;
     }
+    if (tab === "home") loadTrakt();
     showCatalogStatus("loading", "Cargando…", null, null);
     var builder = Tmdb.buildHomeRows;
     if (tab === "movies") builder = Tmdb.buildMoviesRows;
@@ -689,6 +829,10 @@
     if (!rowsData || !rowsData.length) {
       showCatalogStatus("error", "No hay contenido disponible ahora mismo. Pulsa OK para reintentar.", "Reintentar", function () { loadCatalog(tab); });
       return;
+    }
+    if (tab === "home") {
+      rowsData = traktRows.concat(rowsData);
+      keepHomePosition(rowsData);
     }
     catalogUiMode = "rows";
     catalogStatusAction = null;
@@ -767,6 +911,18 @@
         var titleEl = document.createElement("div");
         titleEl.className = "itemTitle";
         titleEl.textContent = item.title || "Sin título";
+        if (item.resume) {
+          var bar = document.createElement("div");
+          bar.className = "resumeBar";
+          var fill = document.createElement("div");
+          fill.className = "resumeFill";
+          fill.style.width = Math.round(item.resume.percent) + "%";
+          bar.appendChild(fill);
+          col.appendChild(bar);
+          if (item.mediaType === "tv") {
+            titleEl.textContent = "T" + item.resume.season + " E" + item.resume.episode + " · " + titleEl.textContent;
+          }
+        }
         col.appendChild(titleEl);
         card.appendChild(col);
         strip.appendChild(card);
@@ -843,16 +999,21 @@
     catalogRowsEl.scrollTop = st;
   }
 
+  function leaveCatalogUp() {
+    if (activeTab === "search" && getTmdbKey()) focusSearchInput();
+    else focusTab(activeTab);
+  }
+
   function moveCatalog(dir) {
     if (catalogUiMode !== "rows" || !catalogRows.length) {
-      if (dir === "up") focusTab(activeTab);
+      if (dir === "up") leaveCatalogUp();
       return;
     }
     var pos = catalogPos[activeTab] || { r: 0, c: 0 };
     var r = pos.r;
     var c = pos.c;
     if (dir === "up" && r === 0) {
-      focusTab(activeTab);
+      leaveCatalogUp();
       return;
     }
     if (dir === "left" && c > 0) c--;
@@ -894,6 +1055,48 @@
     safeSet(KEY_SOURCE_LANG, value);
     updateSettingValues();
     showSettingsToast("Guardado ✓", 2500);
+  }
+
+  function applyMaxQuality() {
+    Sources.setAvoid4k(maxQuality === "1080p" || (maxQuality === "auto" && tvInfo.uhd === false));
+  }
+
+  function maxQualityLabel() {
+    if (maxQuality === "1080p") return "1080p";
+    if (maxQuality === "4k") return "4K";
+    if (tvInfo.uhd === null) return "Automática (no detectada)";
+    return tvInfo.uhd ? "Automática (4K)" : "Automática (1080p)";
+  }
+
+  function cycleMaxQuality(step) {
+    var len = MAX_QUALITY_VALUES.length;
+    var idx = (MAX_QUALITY_VALUES.indexOf(maxQuality) + step + len) % len;
+    maxQuality = MAX_QUALITY_VALUES[idx];
+    safeSet(KEY_MAX_QUALITY, maxQuality);
+    applyMaxQuality();
+    updateSettingValues();
+    showSettingsToast("Guardado ✓");
+  }
+
+  /** Pregunta a webOS el modelo y si la pantalla es 4K. Si no responde, se queda sin detectar. */
+  function detectTv() {
+    var Bridge = window.WebOSServiceBridge || window.PalmServiceBridge;
+    if (typeof Bridge !== "function") return;
+    try {
+      // En window para que el recolector de basura no elimine el puente antes de la respuesta.
+      var bridge = window.__mirinconTvBridge = new Bridge();
+      bridge.onservicecallback = function (msg) {
+        window.__mirinconTvBridge = null;
+        var data = msg;
+        try { if (typeof msg === "string") data = JSON.parse(msg); } catch (e) { return; }
+        if (!data || data.returnValue === false) return;
+        if (data.modelName) tvInfo.model = String(data.modelName);
+        if (data.UHD !== undefined && data.UHD !== null && data.UHD !== "") tvInfo.uhd = String(data.UHD).toLowerCase() === "true";
+        applyMaxQuality();
+        updateSettingValues();
+      };
+      bridge.call("luna://com.webos.service.tv.systemproperty/getSystemInfo", JSON.stringify({ keys: ["modelName", "UHD"] }));
+    } catch (e2) {}
   }
 
   function cycleSourceLang(step) {
@@ -1114,6 +1317,56 @@
         onRight: function () { cycleDebridPrimary(); }
       });
     }
+    var trakt = Trakt.getSession();
+    entries.push({
+      type: "option",
+      id: "traktStatus",
+      title: "Trakt",
+      description: !Trakt.isConfigured()
+        ? "Guarda por dónde vas y tu lista. Pulsa OK para escribir la clave de tu aplicación de Trakt."
+        : (trakt ? "Guarda lo que ves y añade «Continuar viendo» y tu lista a Inicio."
+          : "Conecta tu cuenta para seguir por donde ibas y ver tu lista en Inicio."),
+      getValue: function () {
+        var s = Trakt.getSession();
+        if (!Trakt.isConfigured()) return "Sin configurar";
+        if (!s) return "Sin conectar";
+        return s.username ? "Conectado como " + s.username : "Conectado";
+      },
+      action: trakt ? null : function () {
+        if (Trakt.isConfigured()) startTraktConnect();
+        else openKeyDialog("traktId");
+      }
+    });
+    if (!trakt && Trakt.isConfigured()) {
+      entries.push({
+        type: "option",
+        id: "traktKey",
+        title: "Cambiar clave de Trakt",
+        description: "Client ID y Client Secret de tu aplicación de Trakt.",
+        getValue: function () { return ""; },
+        action: function () { openKeyDialog("traktId"); }
+      });
+    }
+    if (!trakt && Trakt.getAppKey()) {
+      entries.push({
+        type: "option",
+        id: "traktKeyClear",
+        title: "Borrar clave de Trakt",
+        description: "Borra la clave guardada en este dispositivo.",
+        getValue: function () { return ""; },
+        action: clearTraktKey
+      });
+    }
+    if (trakt) {
+      entries.push({
+        type: "option",
+        id: "traktDisconnect",
+        title: "Desconectar Trakt",
+        description: "Borra la sesión de Trakt guardada en este dispositivo. No borra nada de tu cuenta.",
+        getValue: function () { return ""; },
+        action: disconnectTrakt
+      });
+    }
     entries.push({ type: "section", title: "IDIOMA Y FUENTES" });
     entries.push({
       type: "option",
@@ -1125,6 +1378,16 @@
       onLeft: function () { cycleSourceLang(-1); },
       onRight: function () { cycleSourceLang(1); }
     });
+    entries.push({
+      type: "option",
+      id: "maxQuality",
+      title: "Calidad máxima de la tele",
+      description: "Elige 1080p si tu tele no reproduce 4K: esas fuentes pasan al final de la lista.",
+      getValue: maxQualityLabel,
+      action: function () { cycleMaxQuality(1); },
+      onLeft: function () { cycleMaxQuality(-1); },
+      onRight: function () { cycleMaxQuality(1); }
+    });
     entries.push({ type: "section", title: "TDT" });
     entries.push({
       type: "option",
@@ -1133,6 +1396,22 @@
       description: "Desactivado: solo Principales seleccionados, La 7+ y los canales infantiles.",
       getValue: function () { return stateShowAll ? "Activado" : "Desactivado"; },
       action: function () { setShowAll(!stateShowAll); }
+    });
+    entries.push({ type: "section", title: "ACERCA DE" });
+    entries.push({
+      type: "option",
+      id: "version",
+      title: "Versión instalada",
+      getValue: function () { return APP_VERSION; }
+    });
+    entries.push({
+      type: "option",
+      id: "tvModel",
+      title: "Modelo de la tele",
+      getValue: function () {
+        var screenType = tvInfo.uhd === null ? "" : (tvInfo.uhd ? " · 4K" : " · no 4K");
+        return (tvInfo.model || "No detectado") + screenType;
+      }
     });
     return entries;
   }
@@ -1298,7 +1577,24 @@
   }
 
   function openTmdbDialog() {
+    openKeyDialog("tmdb");
+  }
+
+  function openKeyDialog(mode) {
     if (!tmdbDialogEl) return;
+    keyDialogMode = mode;
+    if (mode === "traktId") {
+      tmdbDialogTitle.textContent = "Clave de Trakt (1 de 2): Client ID";
+      tmdbDialogDesc.textContent = "Crea una aplicación en trakt.tv/oauth/applications (Redirect uri: urn:ietf:wg:oauth:2.0:oob) y copia aquí su Client ID.";
+    } else if (mode === "traktSecret") {
+      tmdbDialogTitle.textContent = "Clave de Trakt (2 de 2): Client Secret";
+      tmdbDialogDesc.textContent = "El Client ID es correcto. Ahora escribe el Client Secret de la misma aplicación.";
+    } else {
+      tmdbDialogTitle.textContent = "Clave de TMDB";
+      tmdbDialogDesc.textContent = "Escribe tu clave gratuita de TMDB y pulsa Guardar.";
+    }
+    tmdbInput.setAttribute("aria-label", tmdbDialogTitle.textContent);
+    tmdbSave.textContent = mode === "traktId" ? "Siguiente" : "Guardar";
     tmdbBusy = false;
     tmdbCheckToken++;
     tmdbInput.value = "";
@@ -1390,7 +1686,7 @@
     clearFocus();
     if (activeTab === "settings") {
       mainFocus = "content";
-      if (!focusSettingById("tmdbKey")) focusMainContent();
+      if (!focusSettingById(keyDialogMode === "tmdb" ? "tmdbKey" : "traktStatus")) focusMainContent();
     }
   }
 
@@ -1437,6 +1733,10 @@
 
   function submitTmdbKey(force) {
     if (tmdbBusy) return;
+    if (keyDialogMode !== "tmdb") {
+      submitTraktKey(force);
+      return;
+    }
     var key = String(tmdbInput.value || "").replace(/\s+/g, "");
     if (!key) {
       setTmdbMsg("Escribe la clave de TMDB.");
@@ -1478,12 +1778,354 @@
   function clearTmdbKey() {
     safeRemove(Tmdb.KEY_STORAGE);
     invalidateCatalog();
-    if (activeTab === "home" || activeTab === "series" || activeTab === "movies") {
+    if (isCatalogTab(activeTab)) {
       activateCatalogTab(activeTab);
     }
     renderSettings("tmdbKey");
     focusSettingById("tmdbKey");
     showSettingsToast("Clave borrada", 3000);
+  }
+
+  // ---------- Trakt: clave de la aplicación ----------
+
+  function submitTraktKey(force) {
+    var value = String(tmdbInput.value || "").replace(/\s+/g, "");
+    hide(tmdbSaveAnyway);
+    if (!value) {
+      setTmdbMsg(keyDialogMode === "traktId" ? "Escribe el Client ID." : "Escribe el Client Secret.");
+      focusTmdbInput();
+      return;
+    }
+    if (keyDialogMode === "traktSecret") {
+      var saved = Trakt.saveAppKey(traktNewId, value);
+      if (!saved) {
+        setTmdbMsg("No se pudo guardar la clave en este dispositivo.");
+        focusTmdbInput();
+        return;
+      }
+      closeTmdbDialog();
+      renderSettings("traktStatus");
+      // El Client Secret solo se puede comprobar conectando la cuenta.
+      startTraktConnect();
+      return;
+    }
+    if (force) {
+      traktNewId = value;
+      openKeyDialog("traktSecret");
+      tmdbDialogDesc.textContent = "Ahora escribe el Client Secret de la misma aplicación.";
+      return;
+    }
+    tmdbBusy = true;
+    var token = ++tmdbCheckToken;
+    setTmdbMsg("Comprobando…");
+    Trakt.requestDeviceCode(value).then(function () {
+      if (token !== tmdbCheckToken || screen !== "tmdbDialog") return;
+      traktNewId = value;
+      openKeyDialog("traktSecret");
+    }, function (err) {
+      if (token !== tmdbCheckToken || screen !== "tmdbDialog") return;
+      tmdbBusy = false;
+      if (err && err.status >= 400 && err.status < 500 && err.status !== 429) {
+        setTmdbMsg("Trakt no reconoce ese Client ID (" + value.length + " caracteres escritos). Revísalo.");
+        focusTmdbInput();
+      } else {
+        showTmdbNetworkError();
+      }
+    });
+  }
+
+  function clearTraktKey() {
+    Trakt.clearAppKey();
+    renderSettings("traktStatus");
+    showSettingsToast("Clave de Trakt borrada", 3000);
+  }
+
+  // ---------- Trakt: conexión ----------
+
+  function finishTraktFlow() {
+    if (traktFlow) clearTimeout(traktFlow.timer);
+    traktFlow = null;
+    hide(traktCodeEl);
+    traktUserCodeEl.textContent = "";
+    traktCodeCancel.classList.remove("focused");
+    if (screen === "traktCode") screen = "main";
+    clearFocus();
+  }
+
+  function cancelTraktFlow() {
+    finishTraktFlow();
+    if (activeTab === "settings") {
+      mainFocus = "content";
+      focusSettingById("traktStatus");
+    }
+  }
+
+  function startTraktConnect() {
+    if (traktFlow || rdFlow || adFlow) return;
+    var flow = { timer: null, failures: 0, interval: 5000, deadline: 0, code: "" };
+    traktFlow = flow;
+    Trakt.requestDeviceCode().then(function (data) {
+      if (traktFlow !== flow) return;
+      flow.code = data.device_code;
+      flow.interval = Math.max(5, Number(data.interval) || 5) * 1000;
+      flow.deadline = Date.now() + (Number(data.expires_in) || 600) * 1000;
+      traktUserCodeEl.textContent = String(data.user_code);
+      if (data.verification_url) document.getElementById("traktCodeUrl").textContent = String(data.verification_url);
+      traktCodeStatus.textContent = "Esperando autorización…";
+      show(traktCodeEl);
+      screen = "traktCode";
+      clearFocus();
+      traktCodeCancel.classList.add("focused");
+      try { traktCodeCancel.focus(); } catch (e) {}
+      flow.timer = setTimeout(function () { pollTraktFlow(flow); }, flow.interval);
+    }, function (err) {
+      if (traktFlow !== flow) return;
+      traktFlow = null;
+      showSettingsToast(err && (err.status === 401 || err.status === 403)
+        ? "Trakt no reconoce la clave. Cámbiala en «Cambiar clave de Trakt»."
+        : "No se pudo iniciar la conexión con Trakt. Revisa la conexión.", 7000);
+    });
+  }
+
+  function pollTraktFlow(flow) {
+    if (traktFlow !== flow) return;
+    if (Date.now() >= flow.deadline) {
+      traktCodeStatus.textContent = "El código ha caducado. Vuelve a intentarlo.";
+      return;
+    }
+    function again() {
+      flow.timer = setTimeout(function () { pollTraktFlow(flow); }, flow.interval);
+    }
+    Trakt.pollDeviceToken(flow.code).then(function (res) {
+      if (traktFlow !== flow) return;
+      if (res.state === "connected") {
+        var session = Trakt.saveSession(res.tokens, res.username);
+        if (!session) {
+          traktCodeStatus.textContent = "No se pudo guardar la sesión de Trakt.";
+          return;
+        }
+        finishTraktFlow();
+        mainFocus = "content";
+        renderSettings("traktStatus");
+        showSettingsToast("Conectado como " + (session.username || "usuario"), 5000);
+        loadTrakt();
+      } else if (res.state === "pending") {
+        flow.failures = 0;
+        again();
+      } else if (res.state === "slow") {
+        flow.interval += 5000;
+        again();
+      } else if (res.state === "expired") {
+        traktCodeStatus.textContent = "El código ha caducado. Vuelve a intentarlo.";
+      } else if (res.state === "denied") {
+        traktCodeStatus.textContent = "Has rechazado la conexión en Trakt.";
+      } else if (res.status >= 500 && ++flow.failures < DEBRID_POLL_MAX_FAILURES) {
+        again();
+      } else {
+        traktCodeStatus.textContent = res.status === 401 || res.status === 403
+          ? "Trakt no acepta la clave. Revisa el Client Secret en «Cambiar clave de Trakt»."
+          : "No se pudo completar la conexión con Trakt (" + res.status + ").";
+      }
+    }, function () {
+      if (traktFlow !== flow) return;
+      if (++flow.failures < DEBRID_POLL_MAX_FAILURES) again();
+      else traktCodeStatus.textContent = "No se pudo comprobar la autorización con Trakt. Vuelve a intentarlo.";
+    });
+  }
+
+  function forgetTraktData() {
+    traktSeq++;
+    traktRows = [];
+    traktResume = {};
+    traktListed = null;
+    traktLoadedAt = 0;
+    traktDirty = false;
+    showTraktRows();
+  }
+
+  function disconnectTrakt() {
+    Trakt.disconnect();
+    forgetTraktData();
+    renderSettings("traktStatus");
+    showSettingsToast("Trakt desconectado.", 3000);
+  }
+
+  // ---------- Trakt: filas de Inicio ----------
+
+  function traktListKey(mediaType, id) {
+    return mediaType + ":" + id;
+  }
+
+  /** Vuelve a cargar si se ha visto algo o si los datos ya son viejos. */
+  function refreshTrakt() {
+    if (traktDirty || Date.now() - traktLoadedAt > TRAKT_RELOAD_MS) loadTrakt();
+  }
+
+  function loadTrakt() {
+    var key = getTmdbKey();
+    if (!Trakt.getSession() || !key) return;
+    var seq = ++traktSeq;
+    var firstLoad = !traktLoadedAt;
+    traktDirty = false;
+    traktLoadedAt = Date.now();
+    // Primero termina de enviarse lo último que se ha visto.
+    Trakt.whenSent().then(function () {
+      return Promise.all([Trakt.fetchPlayback(), Trakt.fetchWatchlist()]);
+    }).then(function (res) {
+      if (seq !== traktSeq) return null;
+      traktResume = {};
+      res[0].forEach(function (p) { traktResume[Trakt.keyOf(p)] = p.percent; });
+      traktListed = {};
+      res[1].forEach(function (p) { traktListed[traktListKey(p.mediaType, p.id)] = true; });
+      updateDetailList();
+      // De cada serie, solo el último episodio que se dejó a medias.
+      var seen = {};
+      var playback = res[0].filter(function (p) {
+        var id = traktListKey(p.mediaType, p.id);
+        if (seen[id]) return false;
+        seen[id] = true;
+        return true;
+      });
+      return Promise.all([traktItems(key, playback, true), traktItems(key, res[1], false)]);
+    }).then(function (items) {
+      if (!items || seq !== traktSeq) return;
+      traktRows = [
+        { id: "trakt_continue", title: "Continuar viendo", style: "normal", items: items[0] },
+        { id: "trakt_watchlist", title: "Mi lista de Trakt", style: "normal", items: items[1] }
+      ].filter(function (row) { return row.items.length > 0; });
+      showTraktRows();
+    }).then(null, function (err) {
+      if (seq !== traktSeq) return;
+      if (!Trakt.getSession()) {
+        forgetTraktData();
+        if (activeTab === "settings") renderSettings();
+        showSettingsToast("La sesión de Trakt ha caducado. Vuelve a conectarla en Ajustes.", 7000);
+        return;
+      }
+      traktDirty = true;
+      if (firstLoad) showSettingsToast("No se pudo cargar Trakt" + (err && err.status ? " (" + err.status + ")" : "") + ".", 5000);
+    });
+  }
+
+  /** Título y póster de TMDB para lo que devuelve Trakt. Lo que TMDB no conozca se omite. */
+  function traktItems(key, refs, withResume) {
+    return Tmdb.mapLimit(refs.slice(0, TRAKT_ROW_MAX), 6, function (ref) {
+      return Tmdb.fetchDetails(key, ref.mediaType, ref.id, { timeoutMs: 15000 }).then(function (data) {
+        var item = Tmdb.normalizeItem(data, ref.mediaType);
+        if (item && withResume) item.resume = ref;
+        return item;
+      }, function () { return null; });
+    }).then(function (items) {
+      return items.filter(function (item) { return !!item; });
+    });
+  }
+
+  /** Repinta Inicio si se está viendo; si no, se pintará al volver. */
+  function showTraktRows() {
+    if (screen !== "main" || activeTab !== "home" || catalogUiMode !== "rows" || !catalogCache.home) return;
+    showCatalogRows(catalogCache.home.rows, "home");
+  }
+
+  /** Las filas de Trakt aparecen y cambian: el foco sigue en el mismo título y no en la misma posición. */
+  function keepHomePosition(rows) {
+    var pos = catalogPos.home;
+    var old = homeShownRows && homeShownRows[pos.r];
+    homeShownRows = rows;
+    traktShownRows = traktRows;
+    if (!old || (pos.r === 0 && pos.c === 0)) return;
+    for (var r = 0; r < rows.length; r++) {
+      if (rows[r].id !== old.id) continue;
+      var item = old.items[pos.c];
+      var c = pos.c;
+      for (var i = 0; item && i < rows[r].items.length; i++) {
+        if (rows[r].items[i].id === item.id && rows[r].items[i].mediaType === item.mediaType) c = i;
+      }
+      catalogPos.home = { r: r, c: c };
+      return;
+    }
+    catalogPos.home = { r: 0, c: 0 };
+  }
+
+  // ---------- Trakt: progreso ----------
+
+  function streamPercent() {
+    var dur = video.duration;
+    if (!(dur > 0) || !isFinite(dur)) return 0;
+    return Math.min(100, (video.currentTime / dur) * 100);
+  }
+
+  function traktPlaying() {
+    if (!traktWatching || traktWatching.playing) return;
+    traktWatching.playing = true;
+    traktWatching.seen = true;
+    Trakt.scrobble("start", traktWatching.ref, streamPercent());
+  }
+
+  /** Pausa (o app en segundo plano, con keepalive). */
+  function traktPaused(keepalive) {
+    if (!traktWatching || !traktWatching.playing) return;
+    traktWatching.playing = false;
+    var percent = streamPercent();
+    if (percent < Trakt.MIN_PERCENT) return;
+    Trakt.scrobble("pause", traktWatching.ref, percent, keepalive);
+  }
+
+  /** Deja de verse, a medias o terminado. Se llama antes de soltar el vídeo, que borra la posición. */
+  function traktStopped(percent) {
+    var watching = traktWatching;
+    traktWatching = null;
+    if (!watching || !watching.seen) return;
+    if (percent === undefined) percent = streamPercent();
+    if (percent < Trakt.MIN_PERCENT) return;
+    var key = Trakt.keyOf(watching.ref);
+    if (percent >= Trakt.WATCHED_PERCENT) delete traktResume[key];
+    else traktResume[key] = percent;
+    traktDirty = true;
+    Trakt.scrobble("stop", watching.ref, percent);
+  }
+
+  // ---------- Trakt: botón de la lista en la ficha ----------
+
+  function updateDetailList() {
+    if (!detailItem || !Trakt.getSession() || !traktListed) {
+      hide(detailList);
+      if (screen === "detail" && detailFocus === "list") focusDetailPlay();
+      return;
+    }
+    var listed = !!traktListed[traktListKey(detailItem.mediaType, detailItem.id)];
+    detailList.textContent = listed ? "✓ En mi lista" : "+ Mi lista";
+    show(detailList);
+  }
+
+  function toggleDetailList() {
+    if (!detailItem || !traktListed || traktListBusy) return;
+    var key = traktListKey(detailItem.mediaType, detailItem.id);
+    var add = !traktListed[key];
+    traktListBusy = true;
+    Trakt.setWatchlisted(detailItem.mediaType, detailItem.id, add).then(function () {
+      traktListBusy = false;
+      traktDirty = true;
+      if (traktListed) {
+        if (add) traktListed[key] = true;
+        else delete traktListed[key];
+      }
+      updateDetailList();
+      if (screen === "detail") showDetailMessage(add ? "Añadida a tu lista de Trakt." : "Quitada de tu lista de Trakt.");
+    }, function (err) {
+      traktListBusy = false;
+      updateDetailList();
+      if (screen !== "detail") return;
+      showDetailMessage(err && err.status === 404 ? "Trakt no conoce este título."
+        : "No se pudo cambiar tu lista de Trakt" + (err && err.status ? " (" + err.status + ")" : "") + ".");
+    });
+  }
+
+  function focusDetailList() {
+    detailFocus = "list";
+    clearFocus();
+    detailList.classList.add("focused");
+    try { detailList.focus(); } catch (e) {}
+    scrollDetailTo(detailList);
   }
 
   // ---------- Real-Debrid: flujo de código de dispositivo ----------
@@ -1639,7 +2281,7 @@
   }
 
   function startRdConnect() {
-    if (!Rd || rdFlow || adFlow) return;
+    if (!Rd || rdFlow || adFlow || traktFlow) return;
     var flow = {
       cancelled: false,
       done: false,
@@ -1837,7 +2479,7 @@
   }
 
   function startAdConnect() {
-    if (!Ad || adFlow || rdFlow) return;
+    if (!Ad || adFlow || rdFlow || traktFlow) return;
     var flow = {
       cancelled: false,
       done: false,
@@ -1914,6 +2556,7 @@
     detailSeason = 1;
     detailSeasons = 1;
     detailEpisodeIndex = 0;
+    detailResumeUsed = false;
     detailFocus = "sources";
     detailToken++;
     detailSeasonSeq++;
@@ -1929,6 +2572,7 @@
     clearFocus();
     hide(episodesWrap);
     hide(seasonBox);
+    updateDetailList();
     detailBg.style.backgroundImage = "none";
     episodesEl.innerHTML = "";
     detailTitle.textContent = "";
@@ -1957,7 +2601,11 @@
       detailProviderNames = res[1] || [];
       hide(detailLoading);
       renderDetail();
-      if (item.mediaType === "tv") loadSeason(token, 1);
+      if (item.mediaType === "tv") loadSeason(token, item.resume ? item.resume.season : 1);
+      if (item.resume) {
+        focusDetailPlay();
+        return;
+      }
       detailFocus = "sources";
       focusDetailSources();
     }, function (err) {
@@ -2075,6 +2723,13 @@
     Tmdb.fetchSeasonEpisodes(key, detailItem.id, seasonNumber, { timeoutMs: 15000 }).then(function (eps) {
       if (token !== detailToken || seq !== detailSeasonSeq) return;
       detailEpisodes = eps || [];
+      var resume = detailItem.resume;
+      if (resume && resume.season === seasonNumber && !detailResumeUsed) {
+        detailResumeUsed = true;
+        for (var ri = 0; ri < detailEpisodes.length; ri++) {
+          if (episodeNumberAt(ri) === resume.episode) detailEpisodeIndex = ri;
+        }
+      }
       hide(episodesStatus);
       renderEpisodes();
       if (detailFocus === "episode" && detailEpisodes.length) {
@@ -2202,8 +2857,10 @@
   function moveDetail(dir) {
     if (!detailError.classList.contains("hidden")) return;
     if (!detailLoading.classList.contains("hidden")) return;
-    if (detailFocus === "sources" || detailFocus === "play") {
+    if (detailFocus === "sources" || detailFocus === "play" || detailFocus === "list") {
       if (dir === "left" && detailFocus === "play") focusDetailSources();
+      else if (dir === "left" && detailFocus === "list") focusDetailPlay();
+      else if (dir === "right" && detailFocus === "play" && !detailList.classList.contains("hidden")) focusDetailList();
       else if (dir === "right" && detailFocus === "sources") focusDetailPlay();
       else if (dir === "down") {
         if (detailItem && detailItem.mediaType === "tv" && !seasonBox.classList.contains("hidden")) {
@@ -2242,6 +2899,8 @@
       openSources(false);
     } else if (detailFocus === "play") {
       openSources(true);
+    } else if (detailFocus === "list") {
+      toggleDetailList();
     } else if (detailFocus === "season") {
       if (detailSeason < detailSeasons) changeSeason(detailSeason + 1);
     } else if (detailFocus === "episode") {
@@ -2275,10 +2934,15 @@
     else if (activeTab === "settings") show(settingsView);
     else show(catalogView);
     mainFocus = "content";
-    if (activeTab === "home" || activeTab === "series" || activeTab === "movies") {
+    if (isCatalogTab(activeTab)) {
       if (catalogUiMode === "rows" && catalogRows.length) {
         catalogPos[activeTab] = { r: detailOrigin.r, c: detailOrigin.c };
         focusCatalogCard(detailOrigin.r, detailOrigin.c);
+        if (activeTab === "home") {
+          // Lo que haya llegado de Trakt mientras se veía la ficha, y lo que se acaba de ver.
+          if (traktShownRows !== traktRows) showTraktRows();
+          refreshTrakt();
+        }
       } else {
         activateCatalogTab(activeTab);
         focusMainContent();
@@ -2312,7 +2976,9 @@
         name: ep && ep.name ? String(ep.name) : ""
       };
     }
-    return { season: season, episode: 1, name: "" };
+    // Episodios aún sin cargar: el que se dejó a medias, si se viene de «Continuar viendo».
+    var resume = detailItem && detailItem.resume;
+    return { season: season, episode: resume && resume.season === season ? resume.episode : 1, name: "" };
   }
 
   /** Servicios debrid conectados, con el principal delante y el otro como respaldo. */
@@ -2436,6 +3102,14 @@
       badge.className = "srcBadge";
       badge.textContent = src.badge;
       top.appendChild(badge);
+    }
+
+    var riskLevel = Sources.riskOf(src);
+    if (riskLevel) {
+      var risk = document.createElement("span");
+      risk.className = "srcBadge";
+      risk.textContent = riskLevel > 1 ? "Poco compatible" : "Compatibilidad dudosa";
+      top.appendChild(risk);
     }
 
     var name = document.createElement("div");
@@ -2727,7 +3401,23 @@
     }
   }
 
-  function showStreamPlaybackError() {
+  /** Por qué ha fallado el vídeo, en una línea para la pantalla de error. Sin enlaces: dan acceso al archivo. */
+  function describePlaybackFailure(timedOut, startedAt, source) {
+    var parts = [];
+    var err = video && video.error;
+    var names = { 1: "carga cancelada", 2: "fallo de red", 3: "no se pudo decodificar", 4: "formato no admitido o enlace no accesible" };
+    if (timedOut) parts.push("no ha empezado en " + Math.round(STREAM_LOAD_TIMEOUT_MS / 1000) + " s");
+    else if (err) parts.push((names[err.code] || "error") + " (código " + err.code + ")");
+    else parts.push("la tele no ha dado detalles");
+    if (err && err.message) parts.push(String(err.message).replace(/https?:\/\/\S+/gi, "[enlace]").slice(0, 160));
+    if (!timedOut) parts.push("a los " + Math.round((Date.now() - startedAt) / 1000) + " s");
+    parts.push(video && video.readyState > 0 ? "vídeo reconocido" : "vídeo sin reconocer");
+    var chrome = /Chrome\/(\d+)/.exec(navigator.userAgent || "");
+    if (chrome) parts.push("Chromium " + chrome[1]);
+    return "Motivo: " + parts.join(" · ") + "." + (source && source.filename ? " Archivo: " + source.filename : "");
+  }
+
+  function showStreamPlaybackError(reason) {
     clearTimeout(watchdog);
     watchdog = null;
     playToken++;
@@ -2736,7 +3426,7 @@
     hideStreamInfo();
     hide(osd);
     if (errorTitle) errorTitle.textContent = STREAM_ERROR_TITLE;
-    errorText.textContent = STREAM_ERROR_TEXT;
+    errorText.textContent = STREAM_ERROR_TEXT + (reason ? " " + reason : "");
     if (errorHint) errorHint.textContent = STREAM_ERROR_HINT;
     show(errorEl);
     screen = "player";
@@ -2771,8 +3461,22 @@
     }
   }
 
-  function playSource(source, index) {
+  /** Prueba otra fuente cuando la tele no puede abrir la actual. Devuelve false si ya no quedan. */
+  function tryNextSource() {
+    if (!sourcesContext || sourcesTried.length >= MAX_SOURCE_ATTEMPTS) return false;
+    var next = Sources.nextSourceIndex(sourcesVisible, sourcesTried, sourcesCurrentSource);
+    if (next < 0) return false;
+    playSource(sourcesVisible[next], next, true);
+    return true;
+  }
+
+  function playSource(source, index, isRetry) {
     if (!source || !sourcesContext) return;
+    if (isRetry !== true) sourcesTried = [];
+    sourcesTried.push(source);
+    var preparingText = isRetry === true
+      ? "La tele no puede abrir esa fuente. Probando otra (" + sourcesTried.length + " de " + MAX_SOURCE_ATTEMPTS + ")…"
+      : PREPARING_PLAYBACK_TEXT;
     sourcesCurrentSource = source;
     sourcesCurrentIndex = index;
     setSourcesMessage("");
@@ -2787,7 +3491,7 @@
     hide(frameWarn);
     hide(osd);
     hideStreamInfo();
-    loadingText.textContent = PREPARING_PLAYBACK_TEXT;
+    loadingText.textContent = preparingText;
     show(loadingEl);
 
     var services = getDebridServicesOrder();
@@ -2796,13 +3500,16 @@
       returnToSourcesFromPlayer();
       return;
     }
-    Debrid.resolveSource(source, { services: services }).then(function (url) {
+    var resolveOptions = { services: services };
+    if (isRetry === true) resolveOptions.maxWaitMs = NEXT_SOURCE_WAIT_MS;
+    Debrid.resolveSource(source, resolveOptions).then(function (url) {
       if (token !== playToken || screen !== "player" || playerMode !== "stream") return;
       if (!url) throw new Error("URL vacía");
-      startStreamPlayback(url, source, token);
-    }).then(null, function () {
+      startStreamPlayback(url, source, token, preparingText);
+    }).then(null, function (err) {
       if (token !== playToken || screen !== "player" || playerMode !== "stream") return;
-      setSourcesMessage(RESOLVE_FAILED_TEXT);
+      if (isRetry === true && tryNextSource()) return;
+      setSourcesMessage(RESOLVE_FAILED_TEXT + (err && err.message ? " Motivo: " + err.message + "." : ""));
       returnToSourcesFromPlayer();
     });
   }
@@ -2866,12 +3573,15 @@
     if (screen !== "player" || playerMode !== "stream") return;
     if (!errorEl.classList.contains("hidden")) return;
     updateStreamInfo();
+    var hintMs = resumeHintUntil - Date.now();
+    if (hintMs > 0) show(streamHint);
+    else hide(streamHint);
     show(streamInfo);
     clearTimeout(streamInfoTimer);
     streamInfoTimer = setTimeout(function () {
       streamInfoTimer = null;
       hide(streamInfo);
-    }, STREAM_INFO_HIDE_MS);
+    }, Math.max(STREAM_INFO_HIDE_MS, hintMs));
   }
 
   function seekStreamBy(delta) {
@@ -2905,12 +3615,12 @@
     showStreamInfo();
   }
 
-  function startStreamPlayback(url, source, token) {
+  function startStreamPlayback(url, source, token, preparingText) {
     if (token !== playToken) return;
     cleanupVideo();
     hide(errorEl);
     hide(osd);
-    loadingText.textContent = PREPARING_PLAYBACK_TEXT;
+    loadingText.textContent = preparingText;
     show(loadingEl);
     if (streamName) {
       streamName.textContent = (source && source.filename) ? source.filename : (sourcesTitle.textContent || "");
@@ -2918,22 +3628,50 @@
     if (streamTime) streamTime.textContent = "0:00 / 0:00";
     if (streamProgress) streamProgress.style.width = "0%";
 
+    traktWatching = null;
+    resumeHintUntil = 0;
+    var resumePercent = 0;
+    if (Trakt.getSession() && sourcesContext) {
+      var ref = {
+        mediaType: sourcesContext.mediaType,
+        id: sourcesContext.tmdbId,
+        season: sourcesContext.season,
+        episode: sourcesContext.episode
+      };
+      traktWatching = { ref: ref, playing: false };
+      resumePercent = traktResume[Trakt.keyOf(ref)] || 0;
+    }
+
     var failed = false;
-    function failPlayback() {
+    var hasPlayed = false;
+    var startedAt = Date.now();
+    function failPlayback(timedOut) {
       if (failed || token !== playToken || playerMode !== "stream") return;
       failed = true;
-      showStreamPlaybackError();
+      // Antes de limpiar el vídeo, que borra el error.
+      var reason = describePlaybackFailure(timedOut === true, startedAt, source);
+      // Si ya se estaba viendo no se cambia de fuente sin avisar.
+      if (!hasPlayed && tryNextSource()) return;
+      if (sourcesTried.length > 1) reason = "Se han probado " + sourcesTried.length + " fuentes. " + reason;
+      showStreamPlaybackError(reason);
     }
 
     clearTimeout(watchdog);
     watchdog = setTimeout(function () {
       if (token !== playToken) return;
-      failPlayback();
+      failPlayback(true);
     }, STREAM_LOAD_TIMEOUT_MS);
 
     video.onloadedmetadata = function () {
       if (token !== playToken) return;
       applyPreferredAudioTrack();
+      if (resumePercent > 0 && video.duration > 0 && isFinite(video.duration)) {
+        try {
+          video.currentTime = video.duration * resumePercent / 100;
+          resumeHintUntil = Date.now() + RESUME_HINT_MS;
+        } catch (e) {}
+        resumePercent = 0;
+      }
       updateStreamInfo();
     };
     video.ondurationchange = function () {
@@ -2948,6 +3686,9 @@
       if (token !== playToken) return;
       clearTimeout(watchdog);
       watchdog = null;
+      if (!hasPlayed && resumeHintUntil) resumeHintUntil = Date.now() + RESUME_HINT_MS;
+      hasPlayed = true;
+      traktPlaying();
       applyPreferredAudioTrack();
       hide(loadingEl);
       showStreamInfo();
@@ -2963,8 +3704,13 @@
       if (token !== playToken) return;
       failPlayback();
     };
+    video.onpause = function () {
+      if (token !== playToken || video.ended) return;
+      traktPaused(false);
+    };
     video.onended = function () {
       if (token !== playToken) return;
+      traktStopped(100);
       returnToSourcesFromPlayer();
     };
     video.onplay = function () {
@@ -2995,6 +3741,8 @@
   // ======================================================================
 
   function cleanupVideo() {
+    traktStopped();
+    resumeHintUntil = 0;
     clearTimeout(watchdog);
     watchdog = null;
     hideStreamInfo();
@@ -3337,6 +4085,8 @@
       cancelAdFlow();
     } else if (screen === "rdCode") {
       cancelRdFlow();
+    } else if (screen === "traktCode") {
+      cancelTraktFlow();
     } else if (screen === "player") {
       backFromPlayer();
     } else if (screen === "sources") {
@@ -3361,17 +4111,16 @@
       cancelAdFlow();
     } else if (screen === "rdCode") {
       cancelRdFlow();
+    } else if (screen === "traktCode") {
+      cancelTraktFlow();
     } else if (screen === "main") {
-      if ((activeTab === "home" || activeTab === "series" || activeTab === "movies") &&
+      if ((isCatalogTab(activeTab)) &&
           catalogUiMode === "error" && catalogStatusAction) {
         catalogStatusAction();
         return;
       }
       if (mainFocus === "tab") {
-        if (canFocusContent()) {
-          mainFocus = "content";
-          focusMainContent();
-        }
+        enterContent();
         return;
       }
       if (activeTab === "tdt") {
@@ -3453,6 +4202,11 @@
       if (dir) e.preventDefault();
       return;
     }
+    if (screen === "traktCode") {
+      if (k === 461 || k === 27 || k === 8 || isOk) cancelTraktFlow();
+      if (k === 461 || k === 27 || k === 8 || isOk || dir) e.preventDefault();
+      return;
+    }
     if (screen === "adCode") {
       var adBack = k === 461 || k === 27 || k === 8;
       if (adBack || isOk) {
@@ -3461,6 +4215,10 @@
         return;
       }
       if (dir) e.preventDefault();
+      return;
+    }
+    if (screen === "main" && mainFocus === "input") {
+      if (searchInputKey(k)) e.preventDefault();
       return;
     }
     var isBack = k === 461 || k === 27 || k === 8;
@@ -3476,6 +4234,10 @@
       if (playerMode === "stream") {
         if (dir === "left") seekStreamBy(-10);
         else if (dir === "right") seekStreamBy(10);
+        else if (dir === "up" && Date.now() < resumeHintUntil) {
+          resumeHintUntil = 0;
+          seekStreamBy(-Infinity);
+        }
         else showStreamInfo();
       } else {
         osd.classList.remove("fade");
@@ -3498,12 +4260,24 @@
     var target = e.target;
     var card = target && target.closest ? target.closest(".posterCard") : null;
     if (!card || screen !== "main") return;
-    if (activeTab !== "home" && activeTab !== "series" && activeTab !== "movies") return;
+    if (!isCatalogTab(activeTab)) return;
     var r = parseInt(card.getAttribute("data-r"), 10);
     var c = parseInt(card.getAttribute("data-c"), 10);
     if (isNaN(r) || isNaN(c) || !catalogRows[r] || !catalogRows[r].items[c]) return;
     focusCatalogCard(r, c);
     openDetail(catalogRows[r].items[c]);
+  });
+
+  searchInput.addEventListener("input", function () {
+    // Invalida ya lo que esté en camino y espera a que se deje de escribir.
+    catalogLoadSeq.search++;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      if (activeTab === "search") runSearch(false);
+    }, 500);
+  });
+  searchInput.addEventListener("focus", function () {
+    if (screen === "main" && activeTab === "search" && mainFocus !== "input") focusSearchInput();
   });
 
   catalogStatusBtn.addEventListener("click", function () {
@@ -3539,6 +4313,11 @@
     if (screen !== "detail") return;
     focusDetailPlay();
     openSources(true);
+  });
+  detailList.addEventListener("click", function () {
+    if (screen !== "detail") return;
+    focusDetailList();
+    toggleDetailList();
   });
   seasonSelector.addEventListener("click", function () {
     if (screen !== "detail") return;
@@ -3604,6 +4383,14 @@
   rdCodeCancel.addEventListener("click", function () {
     if (screen === "rdCode") cancelRdFlow();
   });
+  traktCodeCancel.addEventListener("click", function () {
+    if (screen === "traktCode") cancelTraktFlow();
+  });
+  // Botón Inicio o apagado de la tele: se guarda por dónde iba.
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) traktPaused(true);
+    else if (traktWatching && !video.paused) traktPlaying();
+  });
   adCodeCancel.addEventListener("click", function () {
     if (screen === "adCode") cancelAdFlow();
   });
@@ -3614,7 +4401,11 @@
 
   stateShowAll = safeGet(KEY_SHOW_ALL) === "1";
   sourceLang = loadSourceLang();
+  var savedMaxQuality = safeGet(KEY_MAX_QUALITY);
+  if (MAX_QUALITY_VALUES.indexOf(savedMaxQuality) !== -1) maxQuality = savedMaxQuality;
+  applyMaxQuality();
   renderSettings();
+  detectTv();
 
   var cachedText = safeGet(KEY_JSON);
   var cacheOk = false;
