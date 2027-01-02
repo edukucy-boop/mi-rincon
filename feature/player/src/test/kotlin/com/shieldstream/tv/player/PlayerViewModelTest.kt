@@ -3,6 +3,7 @@ package com.shieldstream.tv.player
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionParameters
@@ -54,6 +55,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -189,6 +191,42 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `a source the device cannot decode is replaced after one retry`() = runBlocking {
+        val players = FakePlayers(Tracks.EMPTY)
+        val viewModel = fixture(players, flowOf(40), SubtitlePreference.OFF, sources = listOf(source(), source())).viewModel
+        viewModel.start()
+        yield()
+
+        players.listener(0).onPlayerError(decoderError())
+        yield()
+        verify(exactly = 0) { players.player(0).release() }
+
+        players.listener(0).onPlayerError(decoderError())
+        repeat(5) { yield() }
+        verify(exactly = 1) { players.player(0).release() }
+        assertSame(players.player(1), viewModel.player.value)
+        viewModel.onStop()
+    }
+
+    @Test
+    fun `a decoder error after playback started does not change the source`() = runBlocking {
+        val players = FakePlayers(Tracks.EMPTY)
+        val viewModel = fixture(players, flowOf(40), SubtitlePreference.OFF, sources = listOf(source(), source())).viewModel
+        viewModel.start()
+        yield()
+        players.listener(0).onIsPlayingChanged(true)
+
+        repeat(2) { players.listener(0).onPlayerError(decoderError()) }
+        repeat(5) { yield() }
+
+        assertSame(players.player(0), viewModel.player.value)
+        viewModel.onStop()
+    }
+
+    private fun decoderError() =
+        PlaybackException("decoder", null, PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES)
+
+    @Test
     fun `sleep timer cycles from off to end of episode and back`() = runBlocking {
         val fixture = fixture(FakePlayers(Tracks.EMPTY), flowOf(40), SubtitlePreference.OFF)
         val viewModel = fixture.viewModel
@@ -249,6 +287,7 @@ class PlayerViewModelTest {
         bufferSecondsFlow: Flow<Int>,
         subtitlePreference: SubtitlePreference,
         next: NextEpisode? = null,
+        sources: List<StreamSource> = listOf(source()),
     ): Fixture {
         val policy = PlaybackPolicy.automatic(512L * 1024 * 1024)
         val media3Factory = mockk<Media3Factory>()
@@ -297,7 +336,7 @@ class PlayerViewModelTest {
         val holder = SelectedContentHolder().apply {
             selectItem(item)
             playQueue(
-                sources = listOf(source()),
+                sources = sources,
                 label = "Movie",
                 progressKey = "movie:1",
                 media = PlaybackMedia(MediaType.MOVIE, "tt1", "Movie", "Movie", 2020),

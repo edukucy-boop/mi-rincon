@@ -168,7 +168,8 @@ class DownloadPlanner @Inject constructor(
         val exclusions = settings.sourceExclusions.first()
         val broken = settings.brokenSourceIds.first()
         val capabilities = deviceCapabilities.capabilities
-        val hardwareCodecs = when (settings.deviceOptimization.first()) {
+        val optimization = settings.deviceOptimization.first()
+        val hardwareCodecs = when (optimization) {
             DeviceOptimization.AUTOMATIC -> capabilities.hardwareVideoCodecs
             DeviceOptimization.CUSTOM -> emptySet()
         }
@@ -194,6 +195,7 @@ class DownloadPlanner @Inject constructor(
             hardwareVideoCodecs = hardwareCodecs,
             preferSpanish = spanishFirst || spanishOnly,
             preferred = preferred,
+            supports4k = optimization == DeviceOptimization.CUSTOM || capabilities.supports4k,
         )
             .filter { !it.isMarkedBroken(broken) && !exclusions.excludes(it) && (!spanishOnly || it.advertisesSpanishAudio) }
             .filter { it.isDownloadable }

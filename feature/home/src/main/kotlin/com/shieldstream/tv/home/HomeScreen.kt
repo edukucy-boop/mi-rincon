@@ -59,7 +59,6 @@ fun HomeScreen(
     onOpenCategory: (Category) -> Unit,
     onOpenSetup: () -> Unit = {},
     onOpenTdt: () -> Unit = {},
-    onContentReady: () -> Unit = {},
     topBar: @Composable (Modifier) -> Unit,
     topBarRequester: FocusRequester,
     focusTopBar: () -> Unit,
@@ -94,7 +93,6 @@ fun HomeScreen(
             )
         }
         is HomeUiState.Content -> {
-            LaunchedEffect(Unit) { onContentReady() }
             HomeContent(
             rows = s.rows,
             featured = s.featured,

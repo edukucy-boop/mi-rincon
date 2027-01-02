@@ -34,8 +34,8 @@ android {
         applicationId = "com.mirincon.tv"
         minSdk = 21
         targetSdk = 35
-        versionCode = 113
-        versionName = "1.0.11.1"
+        versionCode = 114
+        versionName = "1.0.12"
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
         buildConfigField("String", "RD_TOKEN", "\"$rdToken\"")

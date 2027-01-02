@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.12 (2027-01-02)
+
+- **4K según el aparato:** si no puede decodificar 4K, esas fuentes van detrás de las demás, sin ocultarse. En los que
+  sí pueden no cambia nada. «Optimización del dispositivo» indica si reproduce 4K.
+- **Cambio de fuente también por formato:** si el aparato no puede con un vídeo que aún no había empezado, se reintenta
+  una vez y se pasa a la siguiente fuente.
+- **Acerca de:** la versión instalada aparece al final de Ajustes.
+- Se quita el cálculo de episodios nuevos de la barra superior, que ya no se mostraba.
+
 ## 1.0.10 (2026-12-29)
 
 ### Novedades de Mi Rincón

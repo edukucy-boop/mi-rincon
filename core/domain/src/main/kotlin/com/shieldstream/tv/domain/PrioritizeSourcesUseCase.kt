@@ -2,6 +2,7 @@ package com.shieldstream.tv.domain
 
 import com.shieldstream.tv.model.HdrType
 import com.shieldstream.tv.model.PreferredQuality
+import com.shieldstream.tv.model.Quality
 import com.shieldstream.tv.model.withInferredQuality
 import com.shieldstream.tv.model.SpanishAudio
 import com.shieldstream.tv.model.StreamSource
@@ -14,6 +15,7 @@ class PrioritizeSourcesUseCase {
      * reproduce): en caché > decodificable por hardware > dentro de la [preferred] calidad preferida > resolución >
      * HDR > (desempate) castellano, seeds y tamaño. Con [preferSpanish], el castellano va antes como grupo (ver
      * [spanishFirst]); dentro de él también manda la calidad, no lo seguro que esté el detector de idioma.
+     * Sin [supports4k] las 4K no se descartan, pero van detrás de las que el dispositivo sí puede decodificar.
      */
     operator fun invoke(
         sources: List<StreamSource>,
@@ -22,6 +24,7 @@ class PrioritizeSourcesUseCase {
         preferCached: Boolean = true,
         preferSpanish: Boolean = false,
         preferred: PreferredQuality = PreferredQuality.DV_4K,
+        supports4k: Boolean = true,
     ): List<StreamSource> {
         val sorted = sources
             .filterNot {
@@ -36,6 +39,7 @@ class PrioritizeSourcesUseCase {
             }
             .sortedWith(
                 compareByDescending<StreamSource> { if (preferCached) it.isCached else true }
+                    .thenBy { !supports4k && it.quality == Quality.UHD_2160 }
                     .thenBy { it.softwareDecode }
                     .thenByDescending { preferred.allows(it) }
                     .thenByDescending { it.quality.rank }

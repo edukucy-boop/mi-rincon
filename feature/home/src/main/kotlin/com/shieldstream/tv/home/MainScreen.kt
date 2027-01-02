@@ -62,10 +62,8 @@ fun MainScreen(
         TopTab.MOVIES -> HomeFilter.MOVIES
         else -> HomeFilter.ALL
     }
-    val episodeCenter: EpisodeCenterViewModel = hiltViewModel()
     val downloadsViewModel: DownloadsViewModel = hiltViewModel()
     val downloadList by downloadsViewModel.downloads.collectAsState()
-    val episodeState by episodeCenter.uiState.collectAsState()
     var shownRemoteSearch by rememberSaveable { mutableStateOf<Long?>(null) }
     LaunchedEffect(remoteSearchId) {
         if (remoteSearchId != null && remoteSearchId != shownRemoteSearch) {
@@ -86,7 +84,6 @@ fun MainScreen(
             },
             onSettings = onOpenSettings,
             selectedRequester = topBarRequester,
-            newEpisodeCount = (episodeState as? EpisodeCenterUiState.Content)?.newEpisodeCount ?: 0,
             modifier = modifier.onFocusChanged { topBarFocused = it.hasFocus },
             profileInitial = profileInitial,
             profileAvatar = profileAvatar,
@@ -141,7 +138,6 @@ fun MainScreen(
                     onOpenCategory = { category = it },
                     onOpenSetup = onOpenSetup,
                     onOpenTdt = { tab = TopTab.TDT },
-                    onContentReady = episodeCenter::activate,
                     topBar = topBar,
                     topBarRequester = topBarRequester,
                     focusTopBar = focusTopBar,

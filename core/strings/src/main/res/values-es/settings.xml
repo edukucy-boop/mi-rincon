@@ -164,6 +164,8 @@
     <string name="settings_bambi_adapts_memory_buffering_thumbnails_and_sources">Mi Rincón ajusta memoria, búfer, miniaturas y fuentes a los decodificadores y al HDR detectados.</string>
     <string name="settings_uses_your_manual_settings_and_shield_compatible">Usa tus ajustes manuales y la selección de fuentes compatible con esta TV.</string>
     <string name="settings_none_detected">ninguno detectado</string>
+    <string name="settings_plays_4k">reproduce 4K</string>
+    <string name="settings_no_4k">sin vídeo 4K</string>
     <string name="settings_no_hdr_detected">HDR no detectado</string>
     <string name="settings_constrained_memory">memoria ajustada</string>
     <string name="settings_automatic">Automática</string>
