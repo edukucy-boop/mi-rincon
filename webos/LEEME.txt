@@ -1,10 +1,10 @@
-Mi Rincón para LG webOS — versión 1.4.1
+Mi Rincón para LG webOS — versión 1.6.0
 =======================================
 
 Qué es
 ------
 Mi Rincón para televisores LG webOS. La app tiene la misma estructura que Android:
-barra superior con pestañas Inicio | Series | Películas | TDT | Ajustes.
+barra superior con pestañas Buscar | Inicio | Series | Películas | TDT | Ajustes.
 
 - Mando: flechas para moverse, OK para seleccionar.
 - En la barra superior: Izquierda/Derecha cambian de pestaña (y cargan su contenido),
@@ -13,6 +13,31 @@ barra superior con pestañas Inicio | Series | Películas | TDT | Ajustes.
 - Atrás desde cualquier pestaña que no sea Inicio vuelve a Inicio. Atrás en Inicio muestra
   «¿Salir de Mi Rincón?». Atrás desde la ficha de detalle vuelve a la fila y tarjeta desde
   la que se abrió, conservando la posición.
+
+Buscador
+--------
+- Pestaña Buscar: Abajo u OK enfoca el cuadro de texto y abre el teclado de la tele. Busca solo
+  al dejar de escribir (mínimo dos letras) en /search/movie y /search/tv de TMDB; OK en el
+  teclado busca ya y pasa al primer resultado. Arriba desde los resultados vuelve al cuadro.
+- Resultados en dos filas, Películas y Series; primero lo que empieza como lo escrito.
+
+Trakt
+-----
+- Hace falta la clave de una aplicación de Trakt (https://trakt.tv/oauth/applications → New Application, con
+  Redirect uri urn:ietf:wg:oauth:2.0:oob). Se escribe en la tele, en Ajustes → Trakt
+  (se guarda en localStorage «mirincon_trakt_app»). Para no teclearla se puede poner en local.properties, en la raíz:
+      traktClientId=...
+      traktClientSecret=...
+  empaquetar.ps1 las incluye en el IPK sin tocar el código. Las aplicaciones nuevas de Trakt (PKCE) no tienen Client
+  Secret: se deja vacío y el IPK se puede publicar. Si hay secreto, NO publicarlo: con .public_build a 1 (como en
+  Android) no se incluye la clave y cada uno escribe la suya en Ajustes.
+- Ajustes → SERVICIOS → Trakt: muestra un código para https://trakt.tv/activate. La sesión se guarda en localStorage
+  «mirincon_trakt» y se renueva sola.
+- Inicio: «Continuar viendo» (lo que está a medias; de cada serie, el último episodio) y «Mi lista de Trakt».
+- Al reproducir se envía a Trakt inicio, pausa y final, también al salir o apagar la tele. Con el 80 % Trakt lo da por
+  visto. Si estaba a medias se sigue por ahí; Arriba en los primeros 12 s lo empieza desde el principio.
+- Ficha: «+ Mi lista» / «✓ En mi lista».
+- api.trakt.tv admite CORS, así que no usa el proxy local.
 
 Fase 4 — Lista de fuentes, resolución debrid y reproductor HTML5
 ----------------------------------------------------------------
@@ -44,21 +69,25 @@ Fase 4 — Lista de fuentes, resolución debrid y reproductor HTML5
     castellano. Puedes cambiar «Idioma al buscar fuentes» en Ajustes.».
   - Encima de la lista hay un botón con el filtro actual; OK recorre los tres valores y
     guarda el mismo ajuste (Atrás vuelve a la ficha).
+  - Dentro de cada grupo van al final las fuentes que la tele quizá no pueda abrir según su
+    nombre (AVI; en webOS 5 a 22 también TrueHD, DTS y REMUX sin audio compatible) y las 4K si la
+    tele no lo admite. No se ocultan.
+- Si la tele no puede abrir una fuente, se prueban otras del mismo idioma, hasta 4 en total.
 - Resolución con el servicio principal guardado en mirincon_debrid_primary si está
   conectado; si no, el que esté conectado. Si falla y el otro está conectado, se prueba
   con el otro como respaldo. Mientras resuelve se muestra «Preparando reproducción…».
-  Si fallan los dos: «No se pudo preparar esta fuente. Prueba con otra.» y vuelve a la
-  lista. No se borra ningún torrent de la cuenta del usuario.
+  Si fallan los dos: «No se pudo preparar esta fuente. Prueba con otra.», con el motivo
+  del último fallo, y vuelve a la lista. No se borra ningún torrent de la cuenta del usuario.
   - Real-Debrid: getValidToken() y todas las peticiones por el proxy local /rd
-    (addMagnet, selectFiles con files=<fileIdx> o files=all, info con espera de 3 s hasta
-    60 s, elección del vídeo más grande si se eligieron todos los archivos y
-    unrestrict/link). Si no queda listo en 60 s se considera «Esta fuente no está
+    (addMagnet, info hasta waiting_files_selection, selectFiles con el id del archivo,
+    info con espera de 3 s hasta 60 s y unrestrict/link). Si no queda listo en 60 s se considera «Esta fuente no está
     disponible en caché».
   - AllDebrid: getApiKey() y peticiones por el proxy local (/rd o /ad): magnet/upload,
     magnet/status en v4.1 (data.magnets como lista u objeto; statusCode 4 listo, >=5
-    error), magnet/files en v4 con carpetas anidadas en "e" aplanadas (archivo fileIdx por
-    orden de vídeos o el vídeo más grande mkv/mp4/avi/m4v/webm) y link/unlock con
-    agent=mirincon. Si no está listo se espera igual que con Real-Debrid hasta 60 s.
+    error), magnet/files en v4 con carpetas anidadas en "e" aplanadas (n = nombre,
+    s = tamaño, l = enlace) y link/unlock con agent=mirincon. Si no está listo se espera igual que con Real-Debrid hasta 60 s.
+  - Elección del archivo en ambos: por nombre; si no, por posición (fileIdx de Torrentio
+    empieza en 0 y los id de los archivos en 1); si no, el vídeo más grande.
 - Reproductor HTML5 sobre el <video> existente a pantalla completa:
   - OK pausa/reanuda; Izquierda/Derecha retroceden/avanzan 10 s; Arriba/Abajo muestran la
     información (nombre, tiempo actual / duración y barra de progreso), que se oculta a
@@ -80,7 +109,7 @@ Fase 4 — Lista de fuentes, resolución debrid y reproductor HTML5
 Fase 3 — Ajustes completos
 --------------------------
 La pestaña Ajustes muestra títulos de sección visibles (CATÁLOGO, SERVICIOS,
-IDIOMA Y FUENTES y TDT). Se recorren las opciones con Arriba/Abajo y se actúa con OK;
+IDIOMA Y FUENTES, TDT y ACERCA DE, con la versión instalada). Se recorren las opciones con Arriba/Abajo y se actúa con OK;
 Izquierda/Derecha también cambia el idioma de fuentes.
 
 - CATÁLOGO — «Clave de TMDB»: muestra «Sin configurar» o
@@ -136,6 +165,8 @@ Izquierda/Derecha también cambia el idioma de fuentes.
   valores quality | spanish | spanish_only y se muestra «Guardado ✓» al cambiar. Texto de
   ayuda: «Elige qué enlaces se priorizan o filtran al pulsar «Fuentes» o «Reproducir» en
   una película o serie.».
+- IDIOMA Y FUENTES — «Calidad máxima de la tele»: auto | 1080p | 4k en localStorage
+  «mirincon_max_quality». En automático se pregunta a webOS (getSystemInfo, clave UHD).
 - TDT — «Mostrar todos los canales de la TDT» se conserva igual (texto y persistencia en
   mirincon_tdt_show_all).
 - Atrás cierra primero el cuadro de la clave, la pantalla del código de Real-Debrid o el
@@ -168,7 +199,7 @@ Fase 2 — Catálogo TMDB, pestañas y ficha de detalle
   En series hay selector de temporada con Izquierda/Derecha y lista de episodios con
   número, título y fecha. Los botones «Fuentes» y «Reproducir» y OK sobre un episodio
   abren la lista de fuentes (fase 4).
-- Las filas de Trakt de Android se omiten porque requieren otra clave.
+- Con Trakt conectado, Inicio empieza por «Continuar viendo» y «Mi lista de Trakt».
 
 Fase 1 — TDT, Ajustes y reproducción
 ------------------------------------
@@ -214,6 +245,7 @@ Archivos
   - js/tmdb.js: catálogo TMDB (filas, deduplicado de plataformas, detalle y episodios).
   - js/rd.js: cliente de Real-Debrid (código de dispositivo, sesión, renovación de token).
   - js/alldebrid.js: cliente de AllDebrid (PIN, sesión y getApiKey reutilizable).
+  - js/trakt.js: cliente de Trakt (conexión, progreso y lista). js/trakt_config.js: su clave, vacía en el código.
   - js/sources.js: búsqueda en Torrentio, análisis de calidad/idioma/tamaño/seeds/nombre
     y orden/filtro de fuentes.
   - js/debrid.js: resolución de fuentes con Real-Debrid y AllDebrid, con respaldo.
@@ -230,6 +262,7 @@ Con la CLI oficial de webOS instalada (npm install -g @webos-tools/cli), desde e
       ares-package app service -o .
 También se puede ejecutar:
       .\empaquetar.ps1
+Al cambiar de versión, actualiza app/appinfo.json y APP_VERSION en app/js/app.js.
 El paquete incluye la app y el servicio; sin service/ los canales de Mediaset no se
 podrán reproducir aunque el resto de la app funcione.
 
@@ -248,7 +281,7 @@ Hace falta un PC en la misma wifi que la tele y una cuenta gratuita de LG Develo
 4. Descarga la clave (la app Developer Mode muestra una "Passphrase" de 6 caracteres):
       ares-novacom --device lgtele --getkey
 5. Instala y abre la app (cambia el nombre del IPK por el generado):
-      ares-install --device lgtele "com.mirincon.webos_1.4.1_all.ipk"
+      ares-install --device lgtele "com.mirincon.webos_1.6.0_all.ipk"
       ares-launch --device lgtele com.mirincon.webos
 
 Importante: el Modo Desarrollador caduca

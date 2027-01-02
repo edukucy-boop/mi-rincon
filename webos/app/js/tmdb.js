@@ -505,6 +505,62 @@
     });
   }
 
+  // ---------- Buscador ----------
+
+  function searchWords(text) {
+    var t = String(text || "").toLowerCase();
+    if (t.normalize) t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    t = t.replace(/[^a-z0-9]+/g, " ").replace(/^ +| +$/g, "");
+    return t ? t.split(" ") : [];
+  }
+
+  /** Parecido del título a lo escrito, como SearchRanking.kt: 4 empieza igual · 3 sus primeras palabras
+   * empiezan por las escritas · 2 lo mismo en medio del título · 1 lo contiene · 0 nada. */
+  function searchScore(title, words) {
+    var own = searchWords(title);
+    var joined = words.join(" ");
+    var full = own.join(" ");
+    if (!joined) return 0;
+    if (full.indexOf(joined) === 0) return 4;
+    for (var start = 0; start + words.length <= own.length; start++) {
+      var all = true;
+      for (var i = 0; i < words.length; i++) {
+        if (own[start + i].indexOf(words[i]) !== 0) { all = false; break; }
+      }
+      if (all) return start === 0 ? 3 : 2;
+    }
+    return full.indexOf(joined) !== -1 ? 1 : 0;
+  }
+
+  function rankSearch(items, query) {
+    var words = searchWords(query);
+    return items.map(function (item, index) {
+      return { item: item, index: index, score: searchScore(item.title, words) };
+    }).sort(function (a, b) {
+      return b.score - a.score || a.index - b.index;
+    });
+  }
+
+  /** Filas «Películas» y «Series» de una búsqueda; primero la que tiene el resultado que mejor encaja. */
+  function buildSearchRows(apiKey, query, options) {
+    var params = { query: query, include_adult: "false", page: 1 };
+    return Promise.all([
+      requestJson(apiKey, "/search/movie", params, options),
+      requestJson(apiKey, "/search/tv", params, options)
+    ]).then(function (res) {
+      var rows = [
+        { id: "search_movies", title: "Películas", ranked: rankSearch(resultsToItems(res[0], "movie"), query) },
+        { id: "search_series", title: "Series", ranked: rankSearch(resultsToItems(res[1], "tv"), query) }
+      ].filter(function (row) { return row.ranked.length > 0; });
+      rows.sort(function (a, b) {
+        return b.ranked[0].score - a.ranked[0].score || b.ranked[0].item.popularity - a.ranked[0].item.popularity;
+      });
+      return rows.map(function (row) {
+        return { id: row.id, title: row.title, style: "normal", items: row.ranked.map(function (r) { return r.item; }) };
+      });
+    });
+  }
+
   // ---------- Ficha de detalle ----------
 
   function mediaPath(mediaType) {
@@ -594,6 +650,8 @@
     buildHomeRows: buildHomeRows,
     buildMoviesRows: buildMoviesRows,
     buildSeriesRows: buildSeriesRows,
+    searchScore: searchScore,
+    buildSearchRows: buildSearchRows,
     fetchDetails: fetchDetails,
     fetchExternalIds: fetchExternalIds,
     fetchSpainFlatrateProviders: fetchSpainFlatrateProviders,

@@ -198,6 +198,30 @@
     return "";
   }
 
+  /** Las LG de 2020 a 2022 (webOS 5, 6 y 22: Chromium 68 a 93) no admiten audio DTS. */
+  function tvLacksDts(userAgent) {
+    var m = /Chrome\/(\d+)/.exec(String(userAgent || ""));
+    var version = m ? parseInt(m[1], 10) : 0;
+    return version >= 68 && version < 94;
+  }
+
+  /**
+   * Riesgo de que la tele no pueda abrir el archivo, según lo que dice su nombre:
+   * 0 = nada en contra, 1 = dudoso (REMUX sin audio compatible indicado), 2 = probable
+   * (TrueHD, DTS o AVI/XviD). El audio solo cuenta en las teles sin DTS: en las demás no se
+   * relega ninguna fuente de más calidad. Solo sirve para ordenar: no descarta fuentes.
+   */
+  function detectRisk(text, userAgent) {
+    var t = normalizeForLang(text);
+    var compatibleAudio = /(^|[^a-z0-9])(aac|ac3|e ?ac3|ddp?\+?|ddpa?[257] [01]|dd\+?[257] [01])([^a-z0-9]|$)/.test(t);
+    var badAudio = /(^|[^a-z0-9])(true ?hd|dts)/.test(t);
+    if (/(^|[^a-z0-9])(avi|xvid|divx)([^a-z0-9]|$)/.test(t)) return 2;
+    if (!tvLacksDts(userAgent)) return 0;
+    if (badAudio) return compatibleAudio ? 1 : 2;
+    if (/(^|[^a-z0-9])(bd)?remux([^a-z0-9]|$)/.test(t) && !compatibleAudio) return 1;
+    return 0;
+  }
+
   function parseSource(stream) {
     if (!stream || typeof stream !== "object") return null;
     var rawHash = stream.infoHash;
@@ -220,6 +244,7 @@
       languages: languages,
       isSpanish: languages.indexOf("Castellano") !== -1,
       filename: extractFilename(stream),
+      risk: detectRisk(combined + "\n" + extractFilename(stream), root.navigator && root.navigator.userAgent),
       badge: detectBadge(name)
     };
   }
@@ -258,7 +283,20 @@
     return -1;
   }
 
+  var avoid4k = false;
+
+  /** Las teles Full HD no abren vídeo 4K: con true, esas fuentes cuentan como poco compatibles. */
+  function setAvoid4k(value) {
+    avoid4k = value === true;
+  }
+
+  function riskOf(src) {
+    if (avoid4k && qualityRankOf(src) === 4) return 2;
+    return src && typeof src.risk === "number" ? src.risk : 0;
+  }
+
   function compareQualityLevel(a, b) {
+    if (riskOf(a) !== riskOf(b)) return riskOf(a) - riskOf(b);
     var qa = qualityRankOf(a);
     var qb = qualityRankOf(b);
     if (qa !== qb) return qb - qa;
@@ -275,6 +313,7 @@
     var sa = isSpanishOf(a) ? 0 : 1;
     var sb = isSpanishOf(b) ? 0 : 1;
     if (sa !== sb) return sa - sb;
+    if (riskOf(a) !== riskOf(b)) return riskOf(a) - riskOf(b);
     var qa = qualityRankOf(a);
     var qb = qualityRankOf(b);
     if (qa !== qb) return qb - qa;
@@ -307,6 +346,17 @@
     return out;
   }
 
+  /** Siguiente fuente que probar tras un fallo: la primera de la lista sin probar y del mismo idioma
+   * (con castellano elegido no se pasa a otro idioma). Devuelve -1 si no queda ninguna. */
+  function nextSourceIndex(list, tried, current) {
+    for (var i = 0; i < list.length; i++) {
+      if (tried.indexOf(list[i]) !== -1) continue;
+      if (isSpanishOf(list[i]) !== isSpanishOf(current)) continue;
+      return i;
+    }
+    return -1;
+  }
+
   var api = {
     TORRENTIO_BASE: TORRENTIO_BASE,
     VIDEO_EXTS: VIDEO_EXTS,
@@ -318,6 +368,10 @@
     detectLanguages: detectLanguages,
     extractFilename: extractFilename,
     detectBadge: detectBadge,
+    detectRisk: detectRisk,
+    riskOf: riskOf,
+    setAvoid4k: setAvoid4k,
+    nextSourceIndex: nextSourceIndex,
     parseSource: parseSource,
     parseStreams: parseStreams,
     sortAndFilter: sortAndFilter
