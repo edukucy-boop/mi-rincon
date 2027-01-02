@@ -1397,7 +1397,7 @@
       getValue: function () { return stateShowAll ? "Activado" : "Desactivado"; },
       action: function () { setShowAll(!stateShowAll); }
     });
-    entries.push({ type: "section", title: "ACERCA DE" });
+    entries.push({ type: "section", title: "MANTENIMIENTO" });
     entries.push({
       type: "option",
       id: "version",

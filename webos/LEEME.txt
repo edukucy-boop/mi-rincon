@@ -109,7 +109,7 @@ Fase 4 — Lista de fuentes, resolución debrid y reproductor HTML5
 Fase 3 — Ajustes completos
 --------------------------
 La pestaña Ajustes muestra títulos de sección visibles (CATÁLOGO, SERVICIOS,
-IDIOMA Y FUENTES, TDT y ACERCA DE, con la versión instalada). Se recorren las opciones con Arriba/Abajo y se actúa con OK;
+IDIOMA Y FUENTES, TDT y MANTENIMIENTO, con la versión instalada). Se recorren las opciones con Arriba/Abajo y se actúa con OK;
 Izquierda/Derecha también cambia el idioma de fuentes.
 
 - CATÁLOGO — «Clave de TMDB»: muestra «Sin configurar» o
