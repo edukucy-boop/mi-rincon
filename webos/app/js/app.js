@@ -14,7 +14,9 @@
   var catalogStatusText = document.getElementById("catalogStatusText");
   var catalogStatusBtn = document.getElementById("catalogStatusBtn");
   var catalogRowsEl = document.getElementById("catalogRows");
+  var myListView = document.getElementById("myListView");
   var tdtView = document.getElementById("tdtView");
+  var Parity = window.MiRinconParity;
   var rowsEl = document.getElementById("rows");
   var settingsView = document.getElementById("settingsView");
   var settingsListEl = document.getElementById("settingsList");
@@ -118,7 +120,7 @@
   var AD_NO_SERVICE_TEXT = "AllDebrid necesita el servicio interno de la app, disponible en la tele LG.";
   var DEBRID_POLL_MAX_FAILURES = 3;
   var DEBRID_CONNECT_TIMEOUT_MS = 30000;
-  var NO_DEBRID_TEXT = "Para reproducir películas y series conecta Real-Debrid o AllDebrid en Ajustes.";
+  var NO_DEBRID_TEXT = "Para reproducir películas y series conecta Real-Debrid, AllDebrid o TorBox en Ajustes.";
   var NO_IMDB_TEXT = "No hay identificador para buscar fuentes.";
   var SEARCHING_SOURCES_TEXT = "Buscando fuentes…";
   var NO_SOURCES_TEXT = "No se han encontrado fuentes.";
@@ -127,7 +129,7 @@
   var RESOLVE_FAILED_TEXT = "No se pudo preparar esta fuente. Prueba con otra.";
   var PREPARING_PLAYBACK_TEXT = "Preparando reproducción…";
   // Se muestra en Ajustes. Debe coincidir con appinfo.json (empaquetar.ps1 lo comprueba).
-  var APP_VERSION = "1.6.0";
+  var APP_VERSION = "1.7.0";
   var STREAM_ERROR_TEXT = "Este archivo no se puede reproducir en esta tele. Prueba otra fuente.";
   var STREAM_INFO_HIDE_MS = 4000;
   var STREAM_LOAD_TIMEOUT_MS = 30000;
@@ -153,13 +155,14 @@
   var SOURCE_LANG_DEFAULT = "spanish";
 
   // ---------- Pestañas y estado general ----------
-  var tabOrder = ["search", "home", "series", "movies", "tdt", "settings"];
+  var tabOrder = ["search", "home", "series", "movies", "mylist", "tdt", "settings"];
   var tabMap = {};
   var tabLabels = {
     search: "Buscar películas y series",
     home: "Catálogo de cine y series · TDT",
     series: "Series",
     movies: "Películas",
+    mylist: "Mi lista",
     tdt: "Televisión en directo · TDT",
     settings: "Opciones de Mi Rincón"
   };
@@ -586,11 +589,16 @@
     updateTabHighlight();
     subTitle.textContent = tabLabels[tab] || "";
     hide(catalogView);
+    if (myListView) hide(myListView);
     hide(tdtView);
     hide(settingsView);
+    if (tab !== "home") { var hc = document.getElementById("heroCarousel"); if (hc) hide(hc); }
     if (tab === "search") catalogView.classList.add("searching");
     else catalogView.classList.remove("searching");
-    if (tab === "tdt") {
+    if (tab === "mylist") {
+      if (myListView) show(myListView);
+      if (Parity) Parity.renderMyList();
+    } else if (tab === "tdt") {
       show(tdtView);
       if (!tdtRows.length) buildTdt();
     } else if (tab === "settings") {
@@ -620,7 +628,9 @@
       }
       return;
     }
-    if (activeTab === "tdt") moveTdt(dir);
+    if (activeTab === "mylist") {
+      if (Parity && !Parity.handleMyListDir(dir)) focusTab("mylist");
+    } else if (activeTab === "tdt") moveTdt(dir);
     else if (activeTab === "settings") moveSettings(dir);
     else moveCatalog(dir);
   }
@@ -744,7 +754,19 @@
     var seq = ++catalogLoadSeq.search;
     if (query.length < 2) {
       catalogCache.search = null;
-      showCatalogStatus("info", "Escribe al menos dos letras del título.", null, null);
+      if (Tmdb && Tmdb.fetchTrendingToday) {
+        showCatalogStatus("loading", "Cargando lo más visto hoy…", null, null);
+        Tmdb.fetchTrendingToday(key, { timeoutMs: 12000 }).then(function (rows) {
+          if (seq !== catalogLoadSeq.search || activeTab !== "search") return;
+          if (rows && rows.length) showCatalogRows(rows, "search");
+          else showCatalogStatus("info", "Escribe al menos dos letras del título.", null, null);
+        }, function () {
+          if (seq !== catalogLoadSeq.search || activeTab !== "search") return;
+          showCatalogStatus("info", "Escribe al menos dos letras del título.", null, null);
+        });
+      } else {
+        showCatalogStatus("info", "Escribe al menos dos letras del título.", null, null);
+      }
       return;
     }
     var cached = catalogCache.search;
@@ -831,8 +853,48 @@
       return;
     }
     if (tab === "home") {
-      rowsData = traktRows.concat(rowsData);
+      var extraHomeRows = [];
+      var hasTraktCw = false;
+      for (var ti = 0; ti < traktRows.length; ti++) {
+        if (traktRows[ti].id === "trakt_continue") hasTraktCw = true;
+      }
+      if (!hasTraktCw && window.MiRinconWatched) {
+        var localCw = window.MiRinconWatched.getContinueWatching();
+        if (localCw.length) extraHomeRows.push({ id: "local_continue", title: "Continuar viendo", style: "normal", items: localCw });
+      }
+      if (window.MiRinconWatched) {
+        var upNext = window.MiRinconWatched.getUpNextShows();
+        if (upNext.length) extraHomeRows.push({ id: "local_up_next", title: "A continuación", style: "normal", items: upNext });
+      }
+      var rowPrefs = window.MiRinconProfiles ? window.MiRinconProfiles.getHomeRowPrefs() : { top10: true, platforms: true, recommendations: true };
+      var filteredBase = [];
+      for (var ri = 0; ri < rowsData.length; ri++) {
+        var r0 = rowsData[ri];
+        if (!rowPrefs.top10 && r0.style === "top10") continue;
+        if (!rowPrefs.platforms && r0.id && r0.id.indexOf("plat_") === 0) continue;
+        filteredBase.push(r0);
+      }
+      rowsData = traktRows.concat(extraHomeRows, filteredBase);
       keepHomePosition(rowsData);
+      if (Parity) Parity.setHeroItems(filteredBase);
+      // Fila «Porque viste…» asíncrona si hay historial o lista
+      if (rowPrefs.recommendations && window.MiRinconWatched && Tmdb && Tmdb.fetchRecommendations) {
+        var seed = window.MiRinconWatched.getRecentWatched()[0] || (window.MiRinconWatchlist ? window.MiRinconWatchlist.getLocal()[0] : null);
+        var apiK = getTmdbKey();
+        if (seed && seed.id && apiK && !window._mirinconBecauseLoaded) {
+          window._mirinconBecauseLoaded = seed.mediaType + ":" + seed.id;
+          Tmdb.fetchRecommendations(apiK, seed.mediaType, seed.id, { timeoutMs: 10000 }).then(function (recs) {
+            if (recs && recs.length && activeTab === "home" && catalogRows.length) {
+              var exists = false;
+              for (var k = 0; k < catalogRows.length; k++) if (catalogRows[k].id === "because_you_watched") exists = true;
+              if (!exists) {
+                var newRow = { id: "because_you_watched", title: "Porque viste " + (seed.title || "esto"), style: "normal", items: recs.slice(0, 15) };
+                if (catalogCache.home && catalogCache.home.rows) catalogCache.home.rows.push(newRow);
+              }
+            }
+          }, function () {});
+        }
+      }
     }
     catalogUiMode = "rows";
     catalogStatusAction = null;
@@ -873,6 +935,12 @@
       sp.textContent = title;
       box.appendChild(sp);
     }
+    if (window.MiRinconWatched && item && item.mediaType === "movie" && window.MiRinconWatched.isMovieWatched(item.id)) {
+      var wb = document.createElement("span");
+      wb.className = "watchedBadge";
+      wb.textContent = "✓";
+      box.appendChild(wb);
+    }
     return box;
   }
 
@@ -884,7 +952,19 @@
       var rowEl = document.createElement("section");
       rowEl.className = "row";
       var h = document.createElement("h2");
+      h.className = "rowTitleClickable";
       h.textContent = rowData.title;
+      if (rowData.id && rowData.id.indexOf("search_") !== 0 && rowData.id.indexOf("trakt_") !== 0 && rowData.id.indexOf("local_") !== 0) {
+        var vh = document.createElement("span");
+        vh.className = "verTodoHint";
+        vh.textContent = "Ver todo ›";
+        h.appendChild(vh);
+        (function (rd) {
+          h.addEventListener("click", function () {
+            if (Parity) Parity.openCategory(rd.id, rd.title, rd.items);
+          });
+        })(rowData);
+      }
       var strip = document.createElement("div");
       strip.className = "strip catalogStrip";
       rowEl.appendChild(h);
@@ -1397,7 +1477,142 @@
       getValue: function () { return stateShowAll ? "Activado" : "Desactivado"; },
       action: function () { setShowAll(!stateShowAll); }
     });
+    entries.push({ type: "section", title: "CATÁLOGO Y REPRODUCCIÓN" });
+    entries.push({
+      type: "option", id: "onlyReleased", title: "Solo lo que ya se puede ver",
+      description: "Oculta películas y series futuras que aún no se han estrenado.",
+      getValue: function () { return (window.MiRinconImdb && window.MiRinconImdb.isOnlyReleased()) ? "Activado" : "Desactivado"; },
+      action: function () { if (window.MiRinconImdb) { window.MiRinconImdb.setOnlyReleased(!window.MiRinconImdb.isOnlyReleased()); invalidateCatalog(); renderSettings("onlyReleased"); } }
+    });
+    entries.push({
+      type: "option", id: "autoSkipIntro", title: "Saltar la intro automáticamente",
+      description: "Salta intro y resumen sin pulsar OK cuando IntroDB tiene los tiempos.",
+      getValue: function () { return (window.MiRinconIntroDb && window.MiRinconIntroDb.isAutoSkipEnabled()) ? "Activado" : "Desactivado"; },
+      action: function () { if (window.MiRinconIntroDb) { window.MiRinconIntroDb.setAutoSkipEnabled(!window.MiRinconIntroDb.isAutoSkipEnabled()); renderSettings("autoSkipIntro"); } }
+    });
+    entries.push({
+      type: "option", id: "hideSpoilers", title: "Ocultar spoilers",
+      description: "Oculta sinopsis de episodios no vistos en las fichas de series.",
+      getValue: function () { return (window.MiRinconWatched && window.MiRinconWatched.isHideSpoilers()) ? "Activado" : "Desactivado"; },
+      action: function () { if (window.MiRinconWatched) { window.MiRinconWatched.setHideSpoilers(!window.MiRinconWatched.isHideSpoilers()); renderSettings("hideSpoilers"); } }
+    });
+    entries.push({ type: "section", title: "DEBRID EXTRA, SUBTÍTULOS Y EXCLUSIONES" });
+    entries.push({
+      type: "option", id: "torboxKey", title: "TorBox (API key)",
+      description: "Opcional. Introduce tu clave de TorBox para usarlo como debrid principal o de respaldo.",
+      getValue: function () { var k = window.MiRinconDebridExtra ? window.MiRinconDebridExtra.getTorBoxKey() : ""; return k ? ("Configurada (…" + k.slice(-4) + ")") : "Sin configurar"; },
+      action: function () { var k = window.prompt ? window.prompt("Clave API de TorBox (vacío para borrar):", window.MiRinconDebridExtra.getTorBoxKey()) : null; if (k !== null) { window.MiRinconDebridExtra.setTorBoxKey(k); renderSettings("torboxKey"); showSettingsToast(k ? "TorBox guardado" : "TorBox borrado"); } }
+    });
+    entries.push({
+      type: "option", id: "premiumizeKey", title: "Premiumize / Debrid-Link / Offcloud",
+      description: "Opcional. Clave de Premiumize para resolver directamente vía Torrentio.",
+      getValue: function () { var k = window.MiRinconDebridExtra ? window.MiRinconDebridExtra.getPremiumizeKey() : ""; return k ? ("Premiumize (…" + k.slice(-4) + ")") : "Sin configurar"; },
+      action: function () { var k = window.prompt ? window.prompt("API key de Premiumize (vacío para borrar):", window.MiRinconDebridExtra.getPremiumizeKey()) : null; if (k !== null) { window.MiRinconDebridExtra.setPremiumizeKey(k); renderSettings("premiumizeKey"); } }
+    });
+    entries.push({
+      type: "option", id: "backupDebrid", title: "Debrid de respaldo",
+      description: "Si el servicio principal falla, se intenta automáticamente con este.",
+      getValue: function () { var b = window.MiRinconDebridExtra ? window.MiRinconDebridExtra.getBackupDebrid() : "none"; return b === "none" ? "Ninguno" : b; },
+      action: function () { var opts = ["none", "realdebrid", "alldebrid", "torbox"]; var cur = window.MiRinconDebridExtra.getBackupDebrid(); var nxt = opts[(opts.indexOf(cur) + 1) % opts.length]; window.MiRinconDebridExtra.setBackupDebrid(nxt); renderSettings("backupDebrid"); }
+    });
+    entries.push({
+      type: "option", id: "subdlKey", title: "Subtítulos extra · SubDL (opcional)",
+      description: "OpenSubtitles ya funciona gratis sin clave. Con SubDL salen más subtítulos.",
+      getValue: function () { var k = window.MiRinconSubtitles ? window.MiRinconSubtitles.getSubdlKey() : ""; return k ? ("Configurada (…" + k.slice(-4) + ")") : "Sin configurar"; },
+      action: function () { var k = window.prompt ? window.prompt("API key gratuita de SubDL (vacío para borrar):", window.MiRinconSubtitles.getSubdlKey()) : null; if (k !== null) { window.MiRinconSubtitles.setSubdlKey(k); renderSettings("subdlKey"); } }
+    });
+    entries.push({
+      type: "option", id: "extraAddons", title: "Addons adicionales de Stremio",
+      description: "Añade URL de manifest.json de addons extra de fuentes.",
+      getValue: function () { var a = window.MiRinconDebridExtra ? window.MiRinconDebridExtra.getExtraAddons() : []; return a.length ? (a.length + " añadido(s)") : "Solo Torrentio"; },
+      action: function () { var u = window.prompt ? window.prompt("URL del addon Stremio (https://.../manifest.json):") : null; if (u && window.MiRinconDebridExtra.addExtraAddon(u)) { renderSettings("extraAddons"); showSettingsToast("Addon añadido"); } }
+    });
+    entries.push({
+      type: "option", id: "exclHdr", title: "Excluir fuentes HDR / Dolby Vision",
+      description: "Oculta fuentes HDR/DV en teles que las muestran con colores raros.",
+      getValue: function () { return (window.MiRinconDebridExtra && window.MiRinconDebridExtra.getExclusions().noHdr) ? "Sí" : "No"; },
+      action: function () { var ex = window.MiRinconDebridExtra.getExclusions(); window.MiRinconDebridExtra.setExclusion("noHdr", !ex.noHdr); renderSettings("exclHdr"); }
+    });
+    entries.push({
+      type: "option", id: "exclDts", title: "Excluir fuentes DTS / TrueHD",
+      description: "Útil en teles LG 2020-2022 que no decodifican audio DTS.",
+      getValue: function () { return (window.MiRinconDebridExtra && window.MiRinconDebridExtra.getExclusions().noDts) ? "Sí" : "No"; },
+      action: function () { var ex = window.MiRinconDebridExtra.getExclusions(); window.MiRinconDebridExtra.setExclusion("noDts", !ex.noDts); renderSettings("exclDts"); }
+    });
+    entries.push({
+      type: "option", id: "exclCam", title: "Excluir grabaciones CAM / TS",
+      description: "Oculta copias grabadas en cine de mala calidad.",
+      getValue: function () { return (window.MiRinconDebridExtra && window.MiRinconDebridExtra.getExclusions().noCam) ? "Sí" : "No"; },
+      action: function () { var ex = window.MiRinconDebridExtra.getExclusions(); window.MiRinconDebridExtra.setExclusion("noCam", !ex.noCam); renderSettings("exclCam"); }
+    });
+    entries.push({ type: "section", title: "APARIENCIA Y PERFILES" });
+    entries.push({
+      type: "option", id: "theme", title: "Tema visual",
+      description: "Elige entre Mi Rincón, OLED (negro puro) o Cristal.",
+      getValue: function () { var t = window.MiRinconProfiles ? window.MiRinconProfiles.getTheme() : "mirincon"; return t === "oled" ? "OLED" : (t === "cristal" ? "Cristal" : "Mi Rincón"); },
+      action: function () { var order = ["mirincon", "oled", "cristal"]; var cur = window.MiRinconProfiles.getTheme(); window.MiRinconProfiles.setTheme(order[(order.indexOf(cur) + 1) % 3]); renderSettings("theme"); }
+    });
+    entries.push({
+      type: "option", id: "lightweight", title: "Modo ligero",
+      description: "Desactiva animaciones y sombras para teles LG más antiguas.",
+      getValue: function () { return (window.MiRinconProfiles && window.MiRinconProfiles.isLightweight()) ? "Activado" : "Desactivado"; },
+      action: function () { window.MiRinconProfiles.setLightweight(!window.MiRinconProfiles.isLightweight()); renderSettings("lightweight"); }
+    });
+    entries.push({
+      type: "option", id: "screensaver", title: "Salvapantallas ambiente",
+      description: "Muestra fondos y reloj tras un tiempo sin tocar el mando.",
+      getValue: function () { var m = window.MiRinconProfiles ? window.MiRinconProfiles.getScreensaverMin() : 5; return m ? (m + " min") : "Desactivado"; },
+      action: function () { var opts = [0, 3, 5, 10]; var cur = window.MiRinconProfiles.getScreensaverMin(); window.MiRinconProfiles.setScreensaverMin(opts[(opts.indexOf(cur) + 1) % opts.length]); renderSettings("screensaver"); }
+    });
+    entries.push({
+      type: "option", id: "introAlways", title: "Intro siempre (vídeo del perro)",
+      description: "Reproduce el vídeo de bienvenida al abrir Mi Rincón.",
+      getValue: function () { return (window.MiRinconProfiles && window.MiRinconProfiles.isIntroAlways()) ? "Activado" : "Desactivado"; },
+      action: function () { window.MiRinconProfiles.setIntroAlways(!window.MiRinconProfiles.isIntroAlways()); renderSettings("introAlways"); }
+    });
+    entries.push({
+      type: "option", id: "uiLang", title: "Idioma de interfaz",
+      description: "Cambia las pestañas entre Español e English.",
+      getValue: function () { return (window.MiRinconProfiles && window.MiRinconProfiles.getUiLang() === "en") ? "English" : "Español"; },
+      action: function () { var nxt = window.MiRinconProfiles.getUiLang() === "en" ? "es" : "en"; window.MiRinconProfiles.setUiLang(nxt); if (Parity) Parity.applyUiLanguage(); renderSettings("uiLang"); }
+    });
+    entries.push({
+      type: "option", id: "homeHero", title: "Carrusel destacado en Inicio",
+      description: "Muestra u oculta el banner superior de destacados en Inicio.",
+      getValue: function () { return (window.MiRinconProfiles && window.MiRinconProfiles.getHomeRowPrefs().hero) ? "Visible" : "Oculto"; },
+      action: function () { var p = window.MiRinconProfiles.getHomeRowPrefs(); window.MiRinconProfiles.setHomeRowPref("hero", !p.hero); invalidateCatalog(); renderSettings("homeHero"); }
+    });
+    entries.push({
+      type: "option", id: "profiles", title: "Perfiles y control infantil (PIN)",
+      description: "Crea perfiles independientes o activa un perfil infantil protegido con PIN.",
+      getValue: function () { return window.MiRinconProfiles ? window.MiRinconProfiles.getActiveProfile().name : "Principal"; },
+      action: function () { if (Parity) Parity.openProfiles(); }
+    });
     entries.push({ type: "section", title: "MANTENIMIENTO" });
+    entries.push({
+      type: "option", id: "onboarding", title: "Asistente inicial de configuración",
+      description: "Vuelve a abrir la guía paso a paso (TMDB, Debrid, Trakt y subtítulos).",
+      getValue: function () { return "Abrir"; },
+      action: function () { if (Parity) Parity.openOnboarding(); }
+    });
+    entries.push({
+      type: "option", id: "clearCache", title: "Limpiar caché",
+      description: "Borra caché local de TDT, IMDb y recarga el catálogo.",
+      getValue: function () { return "Limpiar"; },
+      action: function () { if (window.MiRinconProfiles) window.MiRinconProfiles.clearCaches(); invalidateCatalog(); showSettingsToast("Caché limpiada"); }
+    });
+    entries.push({
+      type: "option", id: "clearBroken", title: "Restablecer fuentes rotas",
+      description: "Vuelve a mostrar fuentes que hayas marcado como rotas.",
+      getValue: function () { var c = window.MiRinconDebridExtra ? window.MiRinconDebridExtra.countBrokenSources() : 0; return c + " oculta(s)"; },
+      action: function () { if (window.MiRinconDebridExtra) window.MiRinconDebridExtra.clearBrokenSources(); renderSettings("clearBroken"); showSettingsToast("Fuentes rotas restablecidas"); }
+    });
+    entries.push({
+      type: "option", id: "exportSettings", title: "Exportar / Importar ajustes",
+      description: "Copia o pega tus preferencias en JSON para llevarlas a otra tele.",
+      getValue: function () { return "JSON"; },
+      action: function () { var exp = window.MiRinconProfiles.exportSettings(); var inp = window.prompt ? window.prompt("Ajustes actuales (puedes copiarlos o pegar otros para importar):", exp) : null; if (inp && inp !== exp) { try { var n = window.MiRinconProfiles.importSettings(inp); showSettingsToast("Importados " + n + " ajustes"); renderSettings("exportSettings"); } catch (e) { showSettingsToast("JSON no válido"); } } }
+    });
     entries.push({
       type: "option",
       id: "version",
@@ -2087,20 +2302,26 @@
   // ---------- Trakt: botón de la lista en la ficha ----------
 
   function updateDetailList() {
-    if (!detailItem || !Trakt.getSession() || !traktListed) {
-      hide(detailList);
-      if (screen === "detail" && detailFocus === "list") focusDetailPlay();
-      return;
-    }
-    var listed = !!traktListed[traktListKey(detailItem.mediaType, detailItem.id)];
+    if (!detailItem) { hide(detailList); return; }
+    var localIn = !!(window.MiRinconWatchlist && window.MiRinconWatchlist.has(detailItem.mediaType, detailItem.id));
+    var traktIn = !!(Trakt.getSession() && traktListed && traktListed[traktListKey(detailItem.mediaType, detailItem.id)]);
+    var listed = localIn || traktIn;
     detailList.textContent = listed ? "✓ En mi lista" : "+ Mi lista";
     show(detailList);
   }
 
   function toggleDetailList() {
-    if (!detailItem || !traktListed || traktListBusy) return;
+    if (!detailItem || traktListBusy) return;
+    var add = true;
+    if (window.MiRinconWatchlist) {
+      add = window.MiRinconWatchlist.toggle(detailItem);
+    }
+    updateDetailList();
+    if (!Trakt.getSession() || !traktListed) {
+      if (screen === "detail") showDetailMessage(add ? "Añadido a Mi lista." : "Quitado de Mi lista.");
+      return;
+    }
     var key = traktListKey(detailItem.mediaType, detailItem.id);
-    var add = !traktListed[key];
     traktListBusy = true;
     Trakt.setWatchlisted(detailItem.mediaType, detailItem.id, add).then(function () {
       traktListBusy = false;
@@ -2546,6 +2767,7 @@
 
   function openDetail(item) {
     if (!item) return;
+    if (item.mediaType === "person" && Parity) { Parity.openPersonScreen(item.id, item.title); return; }
     var p = catalogPos[activeTab] || { r: 0, c: 0 };
     detailOrigin = { tab: activeTab, r: p.r, c: p.c };
     detailItem = item;
@@ -2684,6 +2906,8 @@
     var bgUrl = Tmdb.backdropUrl(d.backdrop_path || null) || poster;
     detailBg.style.backgroundImage = bgUrl ? 'url("' + bgUrl + '")' : "none";
 
+    updateDetailList();
+    if (Parity) Parity.enrichDetail(detailItem, d);
     if (isTv) {
       show(seasonBox);
       show(episodesWrap);
@@ -2764,8 +2988,11 @@
     }
     for (var i = 0; i < detailEpisodes.length; i++) {
       var ep = detailEpisodes[i];
+      var epNumCheck = typeof ep.episodeNumber === "number" ? ep.episodeNumber : (i + 1);
+      var isEpWatched = !!(window.MiRinconWatched && detailItem && window.MiRinconWatched.isEpisodeWatched(detailItem.id, detailSeason, epNumCheck));
+      var hideSp = !!(window.MiRinconWatched && window.MiRinconWatched.isHideSpoilers() && !isEpWatched);
       var el = document.createElement("div");
-      el.className = "episode focusable";
+      el.className = "episode focusable" + (isEpWatched ? " watched" : "");
       el.setAttribute("tabindex", "-1");
       el.setAttribute("data-index", String(i));
       var num = document.createElement("div");
@@ -2783,6 +3010,12 @@
       m.textContent = fecha ? ("Fecha de emisión: " + fecha) : "Fecha de emisión no disponible";
       info.appendChild(t);
       info.appendChild(m);
+      if (ep.overview) {
+        var ov = document.createElement("div");
+        ov.className = "epOverview" + (hideSp ? " epSpoilerBlur" : "");
+        ov.textContent = hideSp ? "Sinopsis oculta para evitar spoilers." : ep.overview;
+        info.appendChild(ov);
+      }
       el.appendChild(num);
       el.appendChild(info);
       episodesEl.appendChild(el);
@@ -2985,7 +3218,8 @@
   function getDebridServicesOrder() {
     var hasRd = !!getRdSession();
     var hasAd = !!getAdSession();
-    if (!hasRd && !hasAd) return [];
+    var hasTb = !!(window.MiRinconDebridExtra && window.MiRinconDebridExtra.getTorBoxKey());
+    if (!hasRd && !hasAd && !hasTb) return [];
     var preferred = getDebridPrimary();
     var first = null;
     var second = null;
@@ -3002,8 +3236,15 @@
       first = "alldebrid";
       if (hasRd) second = "realdebrid";
     }
-    if (!first) return [];
-    return second ? [first, second] : [first];
+    var order = [];
+    if (first) order.push(first);
+    if (second) order.push(second);
+    if (window.MiRinconDebridExtra && window.MiRinconDebridExtra.getTorBoxKey() && order.indexOf("torbox") === -1) {
+      order.push("torbox");
+    }
+    var backup = window.MiRinconDebridExtra ? window.MiRinconDebridExtra.getBackupDebrid() : "none";
+    if (backup && backup !== "none" && order.indexOf(backup) === -1) order.push(backup);
+    return order;
   }
 
   function updateSourcesFilterLabel() {
@@ -3302,7 +3543,8 @@
     screen = "sources";
     sourcesToken++;
 
-    if (!getRdSession() && !getAdSession()) {
+    var hasExtraDebrid = !!(window.MiRinconDebridExtra && (window.MiRinconDebridExtra.getTorBoxKey() || window.MiRinconDebridExtra.getTorrentioDebridParam()));
+    if (!getRdSession() && !getAdSession() && !hasExtraDebrid) {
       sourcesMode = "notice";
       sourcesContext.autoPlay = false;
       setSourcesStatus(NO_DEBRID_TEXT);
@@ -3495,7 +3737,7 @@
     show(loadingEl);
 
     var services = getDebridServicesOrder();
-    if (!services.length) {
+    if (!services.length && !(source && source.directUrl)) {
       setSourcesMessage(RESOLVE_FAILED_TEXT);
       returnToSourcesFromPlayer();
       return;
@@ -3627,6 +3869,7 @@
     }
     if (streamTime) streamTime.textContent = "0:00 / 0:00";
     if (streamProgress) streamProgress.style.width = "0%";
+    if (Parity) Parity.onStreamStart(sourcesContext);
 
     traktWatching = null;
     resumeHintUntil = 0;
@@ -3681,6 +3924,7 @@
     video.ontimeupdate = function () {
       if (token !== playToken) return;
       updateStreamInfo();
+      if (Parity) Parity.onStreamTimeUpdate();
     };
     video.onplaying = function () {
       if (token !== playToken) return;
@@ -3741,6 +3985,7 @@
   // ======================================================================
 
   function cleanupVideo() {
+    if (Parity) Parity.resetPlaybackExtras();
     traktStopped();
     resumeHintUntil = 0;
     clearTimeout(watchdog);
@@ -4123,7 +4368,9 @@
         enterContent();
         return;
       }
-      if (activeTab === "tdt") {
+      if (activeTab === "mylist") {
+        if (Parity) Parity.handleMyListOk();
+      } else if (activeTab === "tdt") {
         if (tdtRows.length && tdtRows[tdtCur.r] && tdtRows[tdtCur.r].channels[tdtCur.c]) {
           openChannel(tdtRows[tdtCur.r].channels[tdtCur.c]);
         }
@@ -4159,8 +4406,59 @@
   //  Teclado y puntero (mando webOS)
   // ======================================================================
 
+  var longOkTimer = null;
+  var longOkTriggered = false;
+  document.addEventListener("keyup", function (e) {
+    if (e.keyCode === 13) { clearTimeout(longOkTimer); longOkTimer = null; }
+  });
   document.addEventListener("keydown", function (e) {
+    if (Parity && Parity.handleOverlayKey(e)) return;
     var k = e.keyCode;
+    if (k === 13 && !e.repeat && (screen === "main" || screen === "sources") && mainFocus === "content") {
+      longOkTriggered = false;
+      clearTimeout(longOkTimer);
+      longOkTimer = setTimeout(function () {
+        longOkTriggered = true;
+        if (screen === "sources" && sourcesDisplayed && sourcesDisplayed[sourcesIndex] && window.MiRinconDebridExtra) {
+          var s0 = sourcesDisplayed[sourcesIndex];
+          Parity.openContextMenu("Fuente", [
+            { label: "Reproducir ahora", action: function () { playSource(s0, sourcesIndex, false); } },
+            { label: "Marcar fuente como rota (ocultar)", action: function () {
+              if (s0.infoHash) window.MiRinconDebridExtra.markBrokenSource(s0.infoHash);
+              renderSourcesForFilter();
+              showSettingsToast("Fuente marcada como rota");
+            } }
+          ]);
+        } else if (screen === "main" && isCatalogTab(activeTab) && catalogRows.length) {
+          var pos0 = catalogPos[activeTab] || { r: 0, c: 0 };
+          var it0 = catalogRows[pos0.r] && catalogRows[pos0.r].items[pos0.c];
+          if (it0) {
+            var inL = !!(window.MiRinconWatchlist && window.MiRinconWatchlist.has(it0.mediaType, it0.id));
+            var actions = [
+              { label: "Ver ficha", action: function () { openDetail(it0); } },
+              { label: inL ? "Quitar de Mi lista" : "Añadir a Mi lista", action: function () {
+                if (window.MiRinconWatchlist) window.MiRinconWatchlist.toggle(it0);
+                showSettingsToast(inL ? "Quitado de Mi lista" : "Añadido a Mi lista");
+              } }
+            ];
+            if (it0.mediaType === "movie" && window.MiRinconWatched) {
+              var mw = window.MiRinconWatched.isMovieWatched(it0.id);
+              actions.push({ label: mw ? "Marcar como no vista" : "Marcar como vista", action: function () {
+                window.MiRinconWatched.setMovieWatched(it0.id, !mw, it0);
+                showSettingsToast(mw ? "Marcada como no vista" : "Marcada como vista");
+              } });
+            }
+            if (catalogRows[pos0.r].id === "local_continue" && window.MiRinconWatched) {
+              actions.push({ label: "Quitar de Continuar viendo", action: function () {
+                window.MiRinconWatched.removeContinueWatching(it0.mediaType, it0.id);
+                invalidateCatalog(); loadCatalog("home");
+              } });
+            }
+            Parity.openContextMenu(it0.title || "Opciones", actions);
+          }
+        }
+      }, 550);
+    }
     var dir = k === 37 ? "left" : k === 39 ? "right" : k === 38 ? "up" : k === 40 ? "down" : null;
     var isOk = k === 13;
     if (screen === "tmdbDialog") {
@@ -4237,6 +4535,9 @@
         else if (dir === "up" && Date.now() < resumeHintUntil) {
           resumeHintUntil = 0;
           seekStreamBy(-Infinity);
+        }
+        else if (dir === "down" && Parity) {
+          Parity.openPlayerMenu();
         }
         else showStreamInfo();
       } else {
@@ -4422,6 +4723,60 @@
 
   fetchRemoteTdt();
 
+  if (Parity) {
+    Parity.init({
+      openDetail: openDetail,
+      getTmdbKey: getTmdbKey,
+      getDetailItem: function () { return detailItem; },
+      getSourcesContext: function () { return sourcesContext; },
+      showToast: showSettingsToast,
+      backFromPlayer: backFromPlayer,
+      switchTab: function (t) { switchTab(t, { focusContent: true }); },
+      reloadHome: function () { invalidateCatalog(); switchTab("home", { focusContent: true }); },
+      getTraktWatchlist: function () {
+        for (var i = 0; i < traktRows.length; i++) if (traktRows[i].id === "trakt_watchlist") return traktRows[i].items || [];
+        return [];
+      },
+      getNextEpisodeTarget: function () {
+        if (!sourcesContext || sourcesContext.mediaType !== "tv") return null;
+        var curS = sourcesContext.season || 1;
+        var curE = sourcesContext.episode || 1;
+        if (detailEpisodes && detailEpisodes.length) {
+          for (var i = 0; i < detailEpisodes.length; i++) {
+            if (episodeNumberAt(i) === curE && i + 1 < detailEpisodes.length) {
+              return { season: curS, episode: episodeNumberAt(i + 1), name: detailEpisodes[i + 1].name || "" };
+            }
+          }
+        }
+        if (detailSeasons && curS < detailSeasons) return { season: curS + 1, episode: 1, name: "" };
+        return null;
+      },
+      playNextEpisode: function (target) {
+        if (!target) return;
+        openSources(true, target.season, target.episode, target.name || "");
+      },
+      playRandomEpisode: function () {
+        if (!detailEpisodes || !detailEpisodes.length) { showDetailMessage("Carga una temporada primero."); return; }
+        var idx = Math.floor(Math.random() * detailEpisodes.length);
+        openSources(true, detailSeason, episodeNumberAt(idx), detailEpisodes[idx].name || "");
+      },
+      toggleSeasonWatched: function () {
+        if (!detailItem || !detailEpisodes.length || !window.MiRinconWatched) return;
+        var nums = [];
+        for (var i = 0; i < detailEpisodes.length; i++) nums.push(episodeNumberAt(i));
+        var allW = window.MiRinconWatched.isSeasonWatched(detailItem.id, detailSeason, nums);
+        window.MiRinconWatched.setSeasonWatched(detailItem.id, detailSeason, nums, !allW, detailItem);
+        renderEpisodes();
+        showDetailMessage(!allW ? "Temporada marcada como vista." : "Temporada marcada como no vista.");
+      }
+    });
+  }
   updateTabHighlight();
   switchTab("home", { focusContent: true });
+  if (Parity) {
+    Parity.playDogIntro(false);
+    if (window.MiRinconProfiles && !window.MiRinconProfiles.isOnboarded() && !getTmdbKey()) {
+      setTimeout(function () { Parity.openOnboarding(); }, 600);
+    }
+  }
 })();

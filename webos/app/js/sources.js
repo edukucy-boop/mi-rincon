@@ -27,6 +27,9 @@
   }
 
   function torrentioUrl(mediaType, imdbId, season, episode) {
+    var extra = typeof window !== "undefined" ? window.MiRinconDebridExtra : null;
+    var cfg = extra ? extra.getTorrentioDebridParam() : "";
+    var base = cfg ? (TORRENTIO_BASE + "/" + cfg) : TORRENTIO_BASE;
     var id = trimStr(imdbId);
     if (!id) return "";
     if (mediaType === "tv") {
@@ -331,9 +334,12 @@
     var list = Array.isArray(sources) ? sources : [];
     var m = mode === "quality" || mode === "spanish_only" ? mode : "spanish";
     var filtered = [];
+    var extra = typeof window !== "undefined" ? window.MiRinconDebridExtra : null;
     for (var i = 0; i < list.length; i++) {
       if (!list[i]) continue;
       if (m === "spanish_only" && !isSpanishOf(list[i])) continue;
+      if (extra && extra.isExcludedSource(list[i])) continue;
+      if (extra && extra.isBrokenSource(list[i].infoHash)) continue;
       filtered.push({ src: list[i], idx: i });
     }
     filtered.sort(function (a, b) {

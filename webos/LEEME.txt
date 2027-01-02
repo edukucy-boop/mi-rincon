@@ -295,3 +295,34 @@ las de la LG Content Store.
 Licencia: Mi Rincón es GPL-3.0 (deriva de Bambi), igual que la versión Android.
 Consulta ../LICENSE. Lista de canales: TDTChannels.
 hls.js (app/js/hls.min.js): licencia Apache-2.0, consulta LICENSE-hls.js.txt.
+
+
+Versión 1.7.0 — Paridad completa con Android TV
+-----------------------------------------------
+- Reproductor: menú en pantalla (tecla Abajo) con selector de pistas de audio,
+  subtítulos integrados y búsqueda directa de subtítulos externos en español
+  (OpenSubtitles gratis sin clave + SubDL opcional), sincronización ±50 ms / ±1 s
+  y temporizador de apagado (15/30/60/90 min).
+- Comodidad en series: «Omitir intro / resumen» vía IntroDB (manual con OK o
+  automático en Ajustes), aviso automático de «Siguiente episodio» con cuenta
+  atrás, marcar películas/episodios/temporadas como vistos y «Ocultar spoilers».
+- Catálogo y navegación: ajuste «Solo lo que ya se puede ver» (activado por
+  defecto), pestaña dedicada «Mi lista» local (funciona sin Trakt y se fusiona
+  con Trakt si está conectado) con filtros Todo/Películas/Series, ordenación y
+  «Ocultar vistas».
+- Ficha completa: notas IMDb (Cinemeta), clasificación por edad (ES/US), botón
+  «Tráiler» (YouTube), «Episodio al azar», valoraciones 1-10, fila de Reparto y
+  equipo clicable con pantalla de Persona (biografía + filmografía) y Colecciones.
+- Inicio y Buscar: carrusel destacado superior (Hero/Billboard) con botón
+  «Sorpréndeme», «Continuar viendo» local, «A continuación» (Up Next),
+  «Porque viste…», explorar cualquier categoría con paginación infinita,
+  «Lo más visto hoy» y búsqueda de personas en Buscar, y menú contextual
+  manteniendo pulsado OK (incluyendo «Marcar fuente como rota»).
+- Debrid y fuentes extra: TorBox (API key), Premiumize / Debrid-Link / Offcloud
+  (vía Torrentio), Debrid de respaldo, Addons adicionales de Stremio y
+  exclusiones de fuentes (HDR/DV, DTS/TrueHD, CAM/TS).
+- Experiencia y personalización: vídeo de intro del perro con fundido suave,
+  asistente inicial de 4 pasos, temas visuales (Mi Rincón / OLED / Cristal) y
+  modo ligero, salvapantallas ambiente, perfiles múltiples con PIN infantil,
+  idioma de interfaz (Español/English), personalización de Inicio, limpiar caché
+  y exportar/importar ajustes en JSON bajo MANTENIMIENTO (sin sección Acerca de).

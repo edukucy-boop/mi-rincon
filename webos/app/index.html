@@ -5,8 +5,9 @@
 <title>Mi Rincón</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/parity.css">
 </head>
-<body>
+<body data-theme="mirincon">
   <div id="app">
     <header id="topHeader">
       <img class="logo" src="logo.png" alt="">
@@ -19,21 +20,51 @@
         <button class="tab focusable" data-tab="home" tabindex="-1">Inicio</button>
         <button class="tab focusable" data-tab="series" tabindex="-1">Series</button>
         <button class="tab focusable" data-tab="movies" tabindex="-1">Películas</button>
+        <button class="tab focusable" data-tab="mylist" tabindex="-1">Mi lista</button>
         <button class="tab focusable" data-tab="tdt" tabindex="-1">TDT</button>
         <button class="tab focusable" data-tab="settings" tabindex="-1">Ajustes</button>
       </nav>
+      <button id="profileChip" class="profileChip" tabindex="-1" title="Cambiar perfil">
+        <span id="profileChipDot" class="profileDot" style="background:#e53935">MR</span>
+        <span id="profileChipName">Principal</span>
+      </button>
     </header>
 
     <main id="mainArea">
       <section id="catalogView" class="view">
         <div id="searchBar" class="searchBar">
-          <input id="searchInput" class="settingInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" tabindex="-1" placeholder="Título de una película o serie" aria-label="Buscar películas y series">
+          <input id="searchInput" class="settingInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" tabindex="-1" placeholder="Título de película, serie o persona" aria-label="Buscar películas, series y personas">
+        </div>
+        <div id="heroCarousel" class="hidden">
+          <div class="heroInner">
+            <div id="heroTitle" class="heroTitle"></div>
+            <div id="heroMeta" class="heroMeta"></div>
+            <div id="heroOverview" class="heroOverview"></div>
+            <div class="heroActions">
+              <button id="heroPlay" class="btn focusable" tabindex="-1">Reproducir</button>
+              <button id="heroInfo" class="btn focusable" tabindex="-1">Más info</button>
+              <button id="heroList" class="btn focusable" tabindex="-1">+ Mi lista</button>
+              <button id="heroSurprise" class="btn focusable" tabindex="-1">Sorpréndeme</button>
+            </div>
+          </div>
+          <div id="heroDots" class="heroDots"></div>
         </div>
         <div id="catalogStatus" class="statusView hidden">
           <p id="catalogStatusText" class="statusText"></p>
           <button id="catalogStatusBtn" class="btn focusable hidden" tabindex="-1">Ir a la TDT</button>
         </div>
         <div id="catalogRows" class="catalogRows hidden"></div>
+      </section>
+
+      <section id="myListView" class="view hidden">
+        <div id="myListFilters" class="mlFilters">
+          <button class="mlChip active focusable" data-ml-type="all" tabindex="-1">Todo</button>
+          <button class="mlChip focusable" data-ml-type="movie" tabindex="-1">Películas</button>
+          <button class="mlChip focusable" data-ml-type="tv" tabindex="-1">Series</button>
+          <button id="mlSortBtn" class="mlChip focusable" tabindex="-1">Orden: Reciente</button>
+          <button id="mlHideWatchedBtn" class="mlChip focusable" tabindex="-1">Ocultar vistas: No</button>
+        </div>
+        <div id="myListGrid" class="mlGrid"></div>
       </section>
 
       <section id="tdtView" class="view hidden">
@@ -45,7 +76,7 @@
       </section>
     </main>
 
-    <footer id="mainFooter">Flechas: moverse &nbsp;·&nbsp; OK: seleccionar &nbsp;·&nbsp; Arriba en la primera fila: pestañas &nbsp;·&nbsp; Atrás: volver o salir</footer>
+    <footer id="mainFooter">Flechas: moverse &nbsp;·&nbsp; OK: seleccionar (mantener OK: opciones) &nbsp;·&nbsp; Arriba: pestañas &nbsp;·&nbsp; Atrás: volver o salir</footer>
     <div id="settingsMsg" class="toast hidden"></div>
   </div>
 
@@ -66,11 +97,16 @@
           <div class="detailActions">
             <button id="detailSources" class="btn focusable" tabindex="-1">Fuentes</button>
             <button id="detailPlay" class="btn focusable" tabindex="-1">Reproducir</button>
-            <button id="detailList" class="btn focusable hidden" tabindex="-1">+ Mi lista</button>
+            <button id="detailList" class="btn focusable" tabindex="-1">+ Mi lista</button>
+            <button id="detailTrailer" class="btn focusable hidden" tabindex="-1">Tráiler</button>
+            <button id="detailWatched" class="btn focusable" tabindex="-1">Marcar visto</button>
+            <button id="detailRate" class="btn focusable" tabindex="-1">Valorar</button>
+            <button id="detailRandomEp" class="btn focusable hidden" tabindex="-1">Episodio al azar</button>
           </div>
           <div id="detailMsg" class="detailMsg hidden"></div>
           <div id="seasonBox" class="seasonBox hidden">
             <div id="seasonSelector" class="seasonSelector focusable" tabindex="-1">Temporada 1 de 1</div>
+            <button id="seasonWatchedBtn" class="btn focusable" tabindex="-1" style="margin-left:14px;font-size:19px;padding:8px 16px;">Marcar temporada vista</button>
             <span class="seasonHint">◀ ▶ cambiar temporada</span>
           </div>
         </div>
@@ -79,6 +115,14 @@
         <h2 id="episodesTitle">Episodios</h2>
         <div id="episodesStatus" class="episodesStatus hidden">Cargando episodios…</div>
         <div id="episodes" class="episodes"></div>
+      </div>
+      <div id="detailCastSection" class="detailSection hidden">
+        <h2>Reparto y equipo</h2>
+        <div id="detailCastStrip" class="castStrip"></div>
+      </div>
+      <div id="detailCollectionSection" class="detailSection hidden">
+        <h2 id="detailCollectionTitle">Colección</h2>
+        <div id="detailCollectionStrip" class="castStrip"></div>
       </div>
     </div>
     <div id="detailLoading" class="overlay hidden"><div class="spinner"></div><p>Cargando ficha…</p></div>
@@ -101,18 +145,40 @@
       <div id="sourcesStatus" class="sourcesStatus hidden"></div>
       <div id="sourcesList" class="sourcesList"></div>
     </div>
-    <footer id="sourcesFooter">Flechas: moverse &nbsp;·&nbsp; OK: reproducir o cambiar filtro &nbsp;·&nbsp; Atrás: volver a la ficha</footer>
+    <footer id="sourcesFooter">Flechas: moverse &nbsp;·&nbsp; OK: reproducir (mantener OK: marcar rota) &nbsp;·&nbsp; Atrás: volver a la ficha</footer>
   </div>
 
   <div id="player" class="hidden">
     <video id="video"></video>
     <iframe id="frame" class="frame hidden" allowfullscreen allow="autoplay; encrypted-media; fullscreen" frameborder="0"></iframe>
+    <div id="subOverlay"><span id="subOverlayText"></span></div>
     <div id="osd" class="osd"></div>
     <div id="streamInfo" class="streamInfo hidden">
       <div id="streamName" class="streamName"></div>
       <div id="streamTime" class="streamTime">0:00 / 0:00</div>
       <div id="streamHint" class="streamHint hidden">Sigue por donde lo dejaste · ▲ empezar desde el principio</div>
+      <div class="streamHint" style="color:#9a9aa6;font-size:17px;">▼ Audio, subtítulos y temporizador</div>
       <div class="streamBar"><div id="streamProgress" class="streamProgress"></div></div>
+    </div>
+    <button id="skipIntroBtn" class="hidden" tabindex="-1">Omitir intro</button>
+    <div id="nextEpOverlay" class="hidden">
+      <div id="nextEpTitle">Siguiente episodio</div>
+      <div id="nextEpSub"></div>
+      <div id="nextEpBtns">
+        <button id="nextEpPlay" class="btn focusable" tabindex="-1">Reproducir siguiente</button>
+        <button id="nextEpCancel" class="btn focusable" tabindex="-1">Cancelar</button>
+      </div>
+    </div>
+    <div id="playerMenu" class="hidden">
+      <h2>Audio y subtítulos</h2>
+      <div class="pmTabs">
+        <button class="pmTab active" data-pm-tab="audio" tabindex="-1">Audio</button>
+        <button class="pmTab" data-pm-tab="subs" tabindex="-1">Subtítulos</button>
+        <button class="pmTab" data-pm-tab="sync" tabindex="-1">Sincro</button>
+        <button class="pmTab" data-pm-tab="sleep" tabindex="-1">Apagado</button>
+      </div>
+      <div id="pmList" class="pmList"></div>
+      <div class="pmFoot">◀ ▶ cambiar pestaña · ▲ ▼ elegir · OK aplicar · Atrás cerrar</div>
     </div>
     <div id="frameWarn" class="frameWarn hidden">Si no ves el canal, pulsa Atrás para volver</div>
     <div id="loading" class="overlay hidden"><div class="spinner"></div><p id="loadingText">Cargando…</p></div>
@@ -120,6 +186,80 @@
       <p id="errorTitle" class="errTitle">No se puede reproducir este canal</p>
       <p id="errorText"></p>
       <p id="errorHint" class="hint">Pulsa OK o Atrás para volver a la TDT</p>
+    </div>
+  </div>
+
+  <!-- Tráiler YouTube -->
+  <div id="trailerOverlay" class="fullOverlay hidden">
+    <h1 id="trailerTitle">Tráiler</h1>
+    <iframe id="trailerFrame" allowfullscreen allow="autoplay; encrypted-media; fullscreen"></iframe>
+    <div class="pmFoot" style="margin-top:12px;">Pulsa Atrás para volver a la ficha</div>
+  </div>
+
+  <!-- Pantalla de Persona (Actor / Director) -->
+  <div id="personOverlay" class="fullOverlay hidden">
+    <div class="personTop">
+      <img id="personPhoto" class="personPhoto" alt="">
+      <div>
+        <h1 id="personName"></h1>
+        <div id="personMeta" class="detailMeta"></div>
+        <p id="personBio" class="personBio"></p>
+      </div>
+    </div>
+    <h2 style="font-size:26px;margin-bottom:12px;">Filmografía</h2>
+    <div id="personCredits" class="catGrid"></div>
+    <div class="pmFoot">Flechas: moverse · OK: abrir ficha · Atrás: volver</div>
+  </div>
+
+  <!-- Explorar categoría (paginación infinita) -->
+  <div id="categoryOverlay" class="fullOverlay hidden">
+    <h1 id="categoryTitle">Categoría</h1>
+    <div id="categoryGrid" class="catGrid"></div>
+    <div id="categoryStatus" class="pmFoot">Cargando…</div>
+  </div>
+
+  <!-- Menú contextual (mantener OK) -->
+  <div id="contextMenu" class="hidden">
+    <div class="ctxBox">
+      <div id="ctxTitle" class="ctxTitle">Opciones</div>
+      <div id="ctxButtons"></div>
+    </div>
+  </div>
+
+  <!-- Intro del perro con fundido suave -->
+  <div id="introOverlay" class="hidden">
+    <video id="introVideo" src="media/intro.mp4" muted playsinline></video>
+  </div>
+
+  <!-- Asistente inicial (Onboarding 4 pasos) -->
+  <div id="onboardingOverlay" class="fullOverlay hidden">
+    <div id="obStep" class="obStep">Paso 1 de 4</div>
+    <h1 id="obTitle">Bienvenido a Mi Rincón</h1>
+    <p id="obBody" class="obBody"></p>
+    <div class="obBtns">
+      <button id="obAction" class="btn focusable" tabindex="-1">Configurar ahora</button>
+      <button id="obNext" class="btn focusable" tabindex="-1">Siguiente</button>
+      <button id="obSkip" class="btn focusable" tabindex="-1">Saltar asistente</button>
+    </div>
+  </div>
+
+  <!-- Salvapantallas ambiente -->
+  <div id="screensaverOverlay" class="hidden">
+    <div class="ssInfo">
+      <div id="ssClock">00:00</div>
+      <div id="ssTitle">Mi Rincón</div>
+      <div id="ssHint">Pulsa cualquier tecla para volver</div>
+    </div>
+  </div>
+
+  <!-- Selector de perfiles -->
+  <div id="profilesOverlay" class="fullOverlay hidden">
+    <h1>¿Quién está viendo?</h1>
+    <div id="profilesGrid" class="profilesGrid"></div>
+    <div class="obBtns">
+      <button id="addProfileBtn" class="btn focusable" tabindex="-1">+ Nuevo perfil</button>
+      <button id="addKidsProfileBtn" class="btn focusable" tabindex="-1">+ Perfil infantil (PIN)</button>
+      <button id="closeProfilesBtn" class="btn focusable" tabindex="-1">Volver</button>
     </div>
   </div>
 
@@ -184,6 +324,13 @@
   <script src="js/tdt_fallback.js"></script>
   <script src="js/tdt.js"></script>
   <script src="js/official.js"></script>
+  <script src="js/profiles.js"></script>
+  <script src="js/watched.js"></script>
+  <script src="js/watchlist.js"></script>
+  <script src="js/imdb.js"></script>
+  <script src="js/subtitles.js"></script>
+  <script src="js/introdb.js"></script>
+  <script src="js/debrid_extra.js"></script>
   <script src="js/rd.js"></script>
   <script src="js/alldebrid.js"></script>
   <script src="js/trakt_config.js"></script>
@@ -191,6 +338,7 @@
   <script src="js/tmdb.js"></script>
   <script src="js/sources.js"></script>
   <script src="js/debrid.js"></script>
+  <script src="js/parity_ui.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

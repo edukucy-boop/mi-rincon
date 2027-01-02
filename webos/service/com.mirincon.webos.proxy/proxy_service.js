@@ -19,7 +19,9 @@ var MAX_ERROR_BYTES = 64 * 1024;
 var RD_ALLOWED_HOST = "api.real-debrid.com";
 var RD_ALLOWED_HOSTS = {
   "api.real-debrid.com": true,
-  "api.alldebrid.com": true
+  "api.alldebrid.com": true,
+  "api.torbox.app": true,
+  "api.introdb.app": true
 };
 var MAX_RD_BODY_BYTES = 64 * 1024;
 var MAX_RD_RESPONSE_BYTES = 2 * 1024 * 1024;

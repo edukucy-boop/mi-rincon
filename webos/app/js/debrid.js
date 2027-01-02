@@ -456,6 +456,7 @@
 
   function resolveSource(source, options) {
     options = options || {};
+    if (source && source.directUrl) return Promise.resolve(source.directUrl);
     var services = Array.isArray(options.services) ? options.services.slice() : defaultServices(options);
     if (!services.length) {
       return Promise.reject(makeError("Sin servicio debrid conectado", 0, "no_service"));
@@ -468,6 +469,7 @@
       var promise;
       if (svc === "realdebrid") promise = resolveRealDebrid(source, options);
       else if (svc === "alldebrid") promise = resolveAllDebrid(source, options);
+      else if (svc === "torbox" && root.MiRinconDebridExtra) promise = root.MiRinconDebridExtra.resolveWithTorBox(source);
       else promise = Promise.reject(makeError("Servicio debrid desconocido", 0, "bad_service"));
       return promise.then(function (url) {
         return url;

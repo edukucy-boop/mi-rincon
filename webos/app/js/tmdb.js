@@ -135,9 +135,13 @@
       title: String(title || ""),
       date: String(date || ""),
       posterPath: raw.poster_path || null,
+      backdropPath: raw.backdrop_path || null,
+      year: String(date || "").slice(0, 4),
+      rating: typeof raw.vote_average === "number" ? raw.vote_average : 0,
       overview: String(raw.overview || ""),
       voteAverage: typeof raw.vote_average === "number" ? raw.vote_average : 0,
-      popularity: typeof raw.popularity === "number" ? raw.popularity : 0
+      popularity: typeof raw.popularity === "number" ? raw.popularity : 0,
+      releaseDate: String(raw.release_date || raw.first_air_date || "")
     };
   }
 
@@ -444,6 +448,7 @@
   }
 
   function finalRows(rows) {
+    var imdbMod = typeof window !== "undefined" ? window.MiRinconImdb : null;
     var out = [];
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].items && rows[i].items.length > 0) out.push(rows[i]);
@@ -546,7 +551,8 @@
     var params = { query: query, include_adult: "false", page: 1 };
     return Promise.all([
       requestJson(apiKey, "/search/movie", params, options),
-      requestJson(apiKey, "/search/tv", params, options)
+      requestJson(apiKey, "/search/tv", params, options),
+      searchPeople(apiKey, query, options)
     ]).then(function (res) {
       var rows = [
         { id: "search_movies", title: "Películas", ranked: rankSearch(resultsToItems(res[0], "movie"), query) },
@@ -555,9 +561,11 @@
       rows.sort(function (a, b) {
         return b.ranked[0].score - a.ranked[0].score || b.ranked[0].item.popularity - a.ranked[0].item.popularity;
       });
-      return rows.map(function (row) {
+      var outRows = rows.map(function (row) {
         return { id: row.id, title: row.title, style: "normal", items: row.ranked.map(function (r) { return r.item; }) };
       });
+      if (res[2] && res[2].length) outRows.push({ id: "search_people", title: "Personas (actores y directores)", style: "normal", items: res[2] });
+      return outRows;
     });
   }
 
@@ -568,7 +576,60 @@
   }
 
   function fetchDetails(apiKey, mediaType, id, options) {
-    return requestJson(apiKey, "/" + mediaPath(mediaType) + "/" + encodeURIComponent(String(id)), null, options);
+    var append = mediaType === "tv" ? "aggregate_credits,videos,content_ratings,external_ids" : "credits,videos,release_dates,external_ids";
+    return requestJson(apiKey, "/" + mediaPath(mediaType) + "/" + encodeURIComponent(String(id)), { append_to_response: append }, options);
+  }
+  function fetchPerson(apiKey, personId, options) {
+    return requestJson(apiKey, "/person/" + encodeURIComponent(String(personId)), { append_to_response: "combined_credits" }, options);
+  }
+  function fetchCollection(apiKey, collectionId, options) {
+    return requestJson(apiKey, "/collection/" + encodeURIComponent(String(collectionId)), null, options);
+  }
+  function fetchRecommendations(apiKey, mediaType, id, options) {
+    return requestJson(apiKey, "/" + mediaPath(mediaType) + "/" + encodeURIComponent(String(id)) + "/recommendations", { page: 1 }, options)
+      .then(function (data) { return resultsToItems(data, mediaType); });
+  }
+  function fetchTrendingToday(apiKey, options) {
+    return Promise.all([
+      requestJson(apiKey, "/trending/movie/day", { page: 1 }, options),
+      requestJson(apiKey, "/trending/tv/day", { page: 1 }, options)
+    ]).then(function (res) {
+      return finalRows([
+        { id: "trending_movies_day", title: "Lo más visto hoy · Películas", style: "normal", items: resultsToItems(res[0], "movie") },
+        { id: "trending_tv_day", title: "Lo más visto hoy · Series", style: "normal", items: resultsToItems(res[1], "tv") }
+      ]);
+    });
+  }
+  function fetchCategoryPage(apiKey, rowId, page, options) {
+    var p = page || 1;
+    var path = "/discover/movie";
+    var mediaType = "movie";
+    var params = { page: p, sort_by: "popularity.desc", watch_region: "ES" };
+    if (rowId === "home_top_movies" || rowId === "movies_top") { path = "/trending/movie/week"; params = { page: p }; }
+    else if (rowId === "home_top_series" || rowId === "series_top" || rowId === "series_popular") { path = "/trending/tv/week"; mediaType = "tv"; params = { page: p }; }
+    else if (rowId === "movies_popular") { path = "/movie/popular"; params = { page: p, region: "ES" }; }
+    else if (rowId === "movies_now") { path = "/movie/now_playing"; params = { page: p, region: "ES" }; }
+    else if (rowId.indexOf("netflix") !== -1) { params.with_watch_providers = "8"; mediaType = rowId.indexOf("series") !== -1 ? "tv" : "movie"; path = "/discover/" + mediaType; }
+    else if (rowId.indexOf("hbo") !== -1 || rowId.indexOf("max") !== -1) { params.with_watch_providers = "1899"; mediaType = rowId.indexOf("series") !== -1 ? "tv" : "movie"; path = "/discover/" + mediaType; }
+    else if (rowId.indexOf("prime") !== -1) { params.with_watch_providers = "119"; mediaType = rowId.indexOf("series") !== -1 ? "tv" : "movie"; path = "/discover/" + mediaType; }
+    else if (rowId.indexOf("disney") !== -1) { params.with_watch_providers = "337"; mediaType = rowId.indexOf("series") !== -1 ? "tv" : "movie"; path = "/discover/" + mediaType; }
+    return requestJson(apiKey, path, params, options).then(function (data) {
+      var items = resultsToItems(data, mediaType);
+      var imdbMod = typeof window !== "undefined" ? window.MiRinconImdb : null;
+      return { items: imdbMod ? imdbMod.filterReleased(items) : items, totalPages: (data && data.total_pages) || p };
+    });
+  }
+  function searchPeople(apiKey, query, options) {
+    return requestJson(apiKey, "/search/person", { query: query, include_adult: "false", page: 1 }, options).then(function (data) {
+      var list = (data && data.results) || [];
+      var out = [];
+      for (var i = 0; i < list.length && out.length < 15; i++) {
+        var p = list[i];
+        if (!p || !p.id || !p.name) continue;
+        out.push({ id: p.id, mediaType: "person", title: String(p.name), posterPath: p.profile_path || null, year: p.known_for_department || "", popularity: p.popularity || 0 });
+      }
+      return out;
+    }, function () { return []; });
   }
 
   /** ID de IMDb (/movie/{id}/external_ids o /tv/{id}/external_ids), o "" si no lo tiene. */
@@ -612,7 +673,8 @@
             episodeNumber: ep.episode_number,
             name: String(ep.name || ""),
             airDate: String(ep.air_date || ""),
-            overview: String(ep.overview || "")
+            overview: String(ep.overview || ""),
+            stillPath: ep.still_path || null
           });
         }
         return out;
@@ -653,6 +715,12 @@
     searchScore: searchScore,
     buildSearchRows: buildSearchRows,
     fetchDetails: fetchDetails,
+    fetchPerson: fetchPerson,
+    fetchCollection: fetchCollection,
+    fetchRecommendations: fetchRecommendations,
+    fetchTrendingToday: fetchTrendingToday,
+    fetchCategoryPage: fetchCategoryPage,
+    searchPeople: searchPeople,
     fetchExternalIds: fetchExternalIds,
     fetchSpainFlatrateProviders: fetchSpainFlatrateProviders,
     fetchSeasonEpisodes: fetchSeasonEpisodes,
