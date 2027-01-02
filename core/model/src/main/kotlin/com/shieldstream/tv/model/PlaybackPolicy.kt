@@ -30,6 +30,8 @@ data class DeviceCapabilities(
     val supportedHdr: Set<HdrType>,
     /** RAM de la caja. El límite de la app no basta: hay cajas de 1 o 2 GB que dicen dar 512 MB a cada app. */
     val totalRamBytes: Long = Long.MAX_VALUE,
+    /** Algún decodificador por hardware llega a 4K. True si no se puede saber: solo se relega el 4K con certeza. */
+    val supports4k: Boolean = true,
 )
 
 data class PlaybackPolicy(

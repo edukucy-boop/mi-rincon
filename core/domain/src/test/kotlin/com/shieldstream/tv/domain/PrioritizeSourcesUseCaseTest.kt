@@ -87,6 +87,22 @@ class PrioritizeSourcesUseCaseTest {
     }
 
     @Test
+    fun `4K goes last without being dropped when the device cannot decode it`() {
+        val sources = listOf(
+            source(id = "4k", quality = Quality.UHD_2160),
+            source(id = "named-4k", title = "Movie.2160p.WEB-DL", quality = Quality.UNKNOWN),
+            source(id = "1080p"),
+            source(id = "720p", quality = Quality.HD_720),
+        )
+
+        val limited = prioritize(sources, supportedHdr = emptySet(), supports4k = false).map { it.id }
+        val unlimited = prioritize(sources, supportedHdr = emptySet()).map { it.id }
+
+        assertEquals(listOf("1080p", "720p", "4k", "named-4k"), limited)
+        assertEquals(listOf("4k", "named-4k", "1080p", "720p"), unlimited)
+    }
+
+    @Test
     fun `spanish first puts castellano ahead of cached sources in other languages`() {
         val english4k = source(id = "en4k", title = "Movie.2024.2160p.WEB-DL", quality = Quality.UHD_2160)
         val castellano = source(id = "cast", title = "Movie.2024.1080p.Castellano")

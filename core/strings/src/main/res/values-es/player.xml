@@ -77,6 +77,7 @@
     <string name="player_subtitles_attached">Subtítulos añadidos: %1$s</string>
     <string name="player_subtitles_added">Subtítulos añadidos: %1$s · sincronizando…</string>
     <string name="player_subtitles_synced">Subtítulos sincronizados automáticamente: %1$s</string>
+    <string name="player_source_not_playable">Este dispositivo no puede reproducir esa fuente. Probando otra…</string>
     <string name="player_source_open_error">La fuente no se pudo abrir (%1$s).</string>
     <string name="player_playback_stopped">La reproducción se ha cortado (%1$s).</string>
     <string name="player_searching_language">Buscando subtítulos en %1$s…</string>

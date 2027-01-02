@@ -1128,6 +1128,16 @@ class PlayerViewModel @Inject constructor(
                             }
                         }
                     } else {
+                        // El dispositivo no puede decodificarla (4K, perfil raro...) y el reintento tampoco ha servido:
+                        // si no había llegado a verse, se pasa a otra.
+                        val undecodable = error.errorCode in
+                            PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                        val next = if (undecodable) sourceFailover.onSourceOpenError(error.errorCodeName) else null
+                        if (next != null) {
+                            playbackRetries = 0
+                            switchSource(player, next.copy(notice = texts.get(StringsR.string.player_source_not_playable)))
+                            return
+                        }
                         sourceFailed(texts.get(StringsR.string.player_playback_stopped, error.errorCodeName))
                     }
                 }

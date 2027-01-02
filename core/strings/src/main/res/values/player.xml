@@ -77,6 +77,7 @@
     <string name="player_subtitles_attached">Subtitles added: %1$s</string>
     <string name="player_subtitles_added">Subtitles added: %1$s · syncing…</string>
     <string name="player_subtitles_synced">Subtitles synced automatically: %1$s</string>
+    <string name="player_source_not_playable">This device can\'t play that source. Trying another one…</string>
     <string name="player_source_open_error">The source couldn\'t be opened (%1$s).</string>
     <string name="player_playback_stopped">Playback stopped (%1$s).</string>
     <string name="player_searching_language">Searching %1$s subtitles…</string>

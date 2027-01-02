@@ -439,6 +439,8 @@ private fun SettingsList(
             item { PhoneConfigCard(onClick = onOpenPhoneConfig) }
             item { SetupGuideCard(onClick = onOpenSetup) }
             item { UpdateCard() }
+            item { SectionTitle(localizedStringResource(StringsR.string.settings_about)) }
+            item { AboutCard() }
         }
     }
 }

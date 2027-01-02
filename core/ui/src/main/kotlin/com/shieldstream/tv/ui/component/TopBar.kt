@@ -75,7 +75,6 @@ fun TopBar(
     profileAvatar: Int = 0,
     profileImage: String? = null,
     onProfile: () -> Unit = {},
-    newEpisodeCount: Int = 0,
     /** Indicador de descargas arriba a la derecha (solo si hay alguna en marcha); al pulsarlo abre Descargas. */
     downloads: DownloadIndicatorState? = null,
     onDownloads: () -> Unit = {},
@@ -123,7 +122,6 @@ fun TopBar(
                     icon = if (tab == TopTab.SEARCH) AppIcons.Search else null,
                     label = if (tab == TopTab.SEARCH) null else localizedStringResource(tab.labelResource),
                     selected = tab == selected,
-                    badgeCount = 0,
                     onClick = { onSelect(tab) },
                     modifier = if (tab == selected) Modifier.focusRequester(selectedRequester) else Modifier,
                 )

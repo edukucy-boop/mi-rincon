@@ -22,6 +22,7 @@ class DeviceCapabilityDetector @Inject constructor(
             hardwareVideoCodecs = hardwareVideoCodecs(),
             supportedHdr = emptySet(),
             totalRamBytes = totalRam(),
+            supports4k = supports4k(),
         )
     }
 
@@ -42,6 +43,18 @@ class DeviceCapabilityDetector @Inject constructor(
             .mapNotNull(VideoCodec::fromMimeType)
             .toSet()
     }.getOrDefault(emptySet())
+
+    /** Mira el decodificador, no la pantalla: una caja 4K en una tele Full HD reproduce el 4K sin problema. */
+    private fun supports4k(): Boolean = runCatching {
+        val limits = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filterNot { it.isEncoder || isSoftwareDecoder(it) }
+            .flatMap { codec ->
+                codec.supportedTypes.filter { VideoCodec.fromMimeType(it) != null }.mapNotNull { type ->
+                    runCatching { codec.getCapabilitiesForType(type).videoCapabilities?.isSizeSupported(3840, 2160) }.getOrNull()
+                }
+            }
+        limits.isEmpty() || limits.any { it }
+    }.getOrDefault(true)
 
     private fun isSoftwareDecoder(codec: android.media.MediaCodecInfo): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return !codec.isHardwareAccelerated

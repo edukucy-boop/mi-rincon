@@ -164,6 +164,8 @@
     <string name="settings_bambi_adapts_memory_buffering_thumbnails_and_sources">Mi Rincón adapts memory, buffering, thumbnails and sources to the detected decoders and HDR support.</string>
     <string name="settings_uses_your_manual_settings_and_shield_compatible">Uses your manual settings and TV-compatible source selection.</string>
     <string name="settings_none_detected">none detected</string>
+    <string name="settings_plays_4k">plays 4K</string>
+    <string name="settings_no_4k">no 4K video</string>
     <string name="settings_no_hdr_detected">No HDR detected</string>
     <string name="settings_constrained_memory">constrained memory</string>
     <string name="settings_automatic">Automatic</string>

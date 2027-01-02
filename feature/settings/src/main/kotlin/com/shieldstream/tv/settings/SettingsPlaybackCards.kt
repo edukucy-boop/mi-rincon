@@ -411,6 +411,9 @@ internal fun DeviceOptimizationCard(
                     .sortedBy { it.ordinal }
                     .joinToString(" · ") { it.label }
                     .ifBlank { localizedStringResource(StringsR.string.settings_none_detected) }
+                val resolution = localizedStringResource(
+                    if (capabilities.supports4k) StringsR.string.settings_plays_4k else StringsR.string.settings_no_4k,
+                )
                 val hdr = capabilities.supportedHdr
                     .sortedBy { it.rank }
                     .joinToString(" · ") { it.label }
@@ -421,7 +424,7 @@ internal fun DeviceOptimizationCard(
                     else -> ""
                 }
                 Text(
-                    "${capabilities.model} · ${capabilities.heapLimitBytes / (1024 * 1024)} MB$memory\n$codecs\n$hdr",
+                    "${capabilities.model} · ${capabilities.heapLimitBytes / (1024 * 1024)} MB$memory\n$codecs · $resolution\n$hdr",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.45f),
                     modifier = Modifier.padding(top = 8.dp),
